@@ -1,0 +1,129 @@
+/* BOOTH AISLOPフィルター — content styles (booth-slop-* namespace) */
+#booth-slop-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483647;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  background: #18181b;
+  color: #fafafa;
+  border: 1px solid #3f3f46;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+#booth-slop-panel .booth-slop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+}
+#booth-slop-panel .booth-slop-sub {
+  color: #d4d4d8;
+  margin: 6px 0 8px;
+  font-size: 12px;
+}
+#booth-slop-panel .booth-slop-btn {
+  background: #27272a;
+  color: #fafafa;
+  border: 1px solid #52525b;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#booth-slop-panel .booth-slop-btn:hover {
+  background: #3f3f46;
+}
+#booth-slop-panel .booth-slop-list {
+  max-height: 300px;
+  overflow-y: auto;
+  margin-top: 10px;
+  border-top: 1px solid #3f3f46;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#booth-slop-panel .booth-slop-row a {
+  color: #93c5fd;
+  text-decoration: none;
+  font-size: 12px;
+}
+#booth-slop-panel .booth-slop-row a:hover {
+  text-decoration: underline;
+}
+#booth-slop-panel .booth-slop-why {
+  color: #fca5a5;
+  font-size: 11px;
+  margin: 2px 0 4px;
+}
+.booth-slop-badge {
+  display: inline-block;
+  margin-left: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+  border-radius: 4px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+#booth-slop-panel .booth-slop-err {
+  color: #fca5a5;
+}
+
+/* v0.2: collapsed hide row. The card stays in the grid as a 1-line bar
+   (reason + restore) instead of disappearing, so the scroll position does
+   not jump when items are hidden progressively. */
+li.item-card.booth-slop-collapsed {
+  height: auto !important;
+  min-height: 0 !important;
+}
+li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
+  display: none !important;
+}
+.booth-slop-collapsed-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  background: #f4f4f5;
+  border: 1px dashed #d4d4d8;
+  border-radius: 8px;
+  font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #71717a;
+}
+.booth-slop-collapsed-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.booth-slop-collapsed-row .booth-slop-btn {
+  flex: none;
+  background: #fff;
+  color: #18181b;
+  border: 1px solid #d4d4d8;
+  border-radius: 6px;
+  padding: 2px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.booth-slop-collapsed-row .booth-slop-btn:hover {
+  background: #e4e4e7;
+}

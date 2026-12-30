@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>BOOTH AISLOPフィルター — 設定</title>
+<style>
+  body { max-width: 620px; margin: 24px auto; padding: 0 16px; font-family: system-ui, sans-serif; font-size: 14px; line-height: 1.6; background: #fafafa; color: #18181b; }
+  h1 { font-size: 18px; }
+  h2 { font-size: 15px; margin-top: 28px; }
+  label { display: block; margin: 12px 0 4px; font-weight: 700; }
+  label.inline { font-weight: 400; }
+  input[type="text"], input[type="password"], input[type="number"], select { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #d4d4d8; border-radius: 8px; font-size: 14px; }
+  input[type="number"], input[type="range"] { width: auto; }
+  input[type="checkbox"] { margin-right: 6px; }
+  .hint { color: #71717a; font-size: 12px; margin-top: 2px; }
+  .warnbox { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; padding: 10px 12px; font-size: 12px; margin-top: 8px; }
+  button { margin-top: 16px; padding: 9px 18px; border-radius: 8px; border: 1px solid #d4d4d8; background: #fff; cursor: pointer; font-size: 14px; }
+  button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  #status { margin-top: 12px; font-size: 13px; }
+  .ok { color: #15803d; }
+  .err { color: #b91c1c; }
+  code { background: #e4e4e7; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .rules { border: 1px solid #e4e4e7; border-radius: 8px; padding: 4px 12px 12px; }
+  .rules label { font-weight: 400; }
+</style>
+</head>
+<body>
+  <h1>BOOTH AISLOPフィルター — 設定（v0.2.1）</h1>
+
+  <h2>判定モード</h2>
+  <label class="inline"><input type="radio" name="mode" value="heuristic"> ヒューリスティックのみ（R1〜R6、無料・即時・オフライン）</label>
+  <label class="inline"><input type="radio" name="mode" value="llm"> モデルのみ（ヒューリスティックで隠れなかったものをすべてモデルに判定させる。ヒューリスティックで隠れたものはそのまま非表示）</label>
+  <label class="inline"><input type="radio" name="mode" value="hybrid"> ハイブリッド（ヒューリスティックで強いものは即非表示、要確認だけモデルに回す。既定）</label>
+
+  <h2>判定バックエンド（モデル選択）</h2>
+  <label class="inline"><input type="radio" name="backend" value="jev"> Jev（TypeSafe、ホスト型。既定・推奨）</label>
+  <label class="inline"><input type="radio" name="backend" value="laya"> Laya（ローカル、Jev互換。実験的）</label>
+  <label class="inline"><input type="radio" name="backend" value="chat"> OpenAI互換API（Sakana Fugu Max v2 / ローカル Neutrino-2）</label>
+  <div class="hint">検証結果（2026-12-31、同じ60件）：Jevは未検証のベースラインとの一致率85.0%（精度ではない）・中央値510ms/件・1ページ約$0.0018。Laya 0.7.1 multilingualは一致率30.0%で正規品27件を過剰に隠蔽したため実験的扱い。ヒューリスティックのみならバックエンドは不要。</div>
+
+  <h2>Jev（TypeSafe）</h2>
+  <label for="jevBaseUrl">Base URL</label>
+  <input type="text" id="jevBaseUrl" placeholder="https://api.typesafe.ai/v1">
+  <label for="jevModel">モデル</label>
+  <input type="text" id="jevModel" placeholder="jev-latest">
+  <label for="jevApiKey">APIキー</label>
+  <input type="password" id="jevApiKey" placeholder="TypeSafeのキー">
+  <div class="hint">キーは <code>console.typesafe.ai/keys</code> で発行できます。APIキーはこのPCのローカルストレージにだけ保存され、同期されません。料金は入力 $0.042/100万トークン・出力無料で、1ページ（60件）あたり約 $0.001〜0.0018。</div>
+  <div>
+    <button id="testJev">Jev 接続テスト</button>
+  </div>
+  <div id="statusJev"></div>
+
+  <h2>Laya（ローカル・実験的）</h2>
+  <div class="warnbox">検証（2026-12-31）では Laya 0.7.1 multilingual はこの判定に向きませんでした：一致率30.0%、正規品27件を過剰に隠蔽、商品ページのNoulはほぼ常時yes、確信度は未較正。使う場合は自己責任で、ヒューリスティックとの併用（ハイブリッド）を推奨します。将来のチェックポイント改善や較正・ファインチューニングで変わる可能性があります。</div>
+  <label for="layaBaseUrl">Base URL</label>
+  <input type="text" id="layaBaseUrl" placeholder="http://127.0.0.1:8000/v1">
+  <div class="hint">PC上で <code>laya-serve</code> を起動しておく必要があります（<code>LAYA_DEVICE=cpu LAYA_HOST=127.0.0.1 LAYA_PRELOAD=1 USE_TF=0</code>）。初回はモデルのダウンロード（約1.6GB・約6分）とサーバー起動に時間がかかります。</div>
+  <label for="layaModel">モデル</label>
+  <input type="text" id="layaModel" placeholder="laya-multilingual">
+  <div>
+    <button id="testLaya">Laya 接続テスト</button>
+  </div>
+  <div id="statusLaya"></div>
+
+  <h2>OpenAI互換API（Sakana Fugu Max v2 / Neutrino-2）</h2>
+  <p class="hint">Chat Completions 形式（<code>POST {baseUrl}/chat/completions</code>）のエンドポイント。確信度を返さないため、自動非表示の確信度しきい値は適用されません。</p>
+  <label for="llmBaseUrl">Base URL</label>
+  <input type="text" id="llmBaseUrl" placeholder="https://api.sakana.ai/v1">
+  <div class="hint">例：Sakana API なら <code>https://api.sakana.ai/v1</code>、OpenAI なら <code>https://api.openai.com/v1</code>、ローカルの Neutrino-2 なら <code>http://127.0.0.1:8000/v1</code>（ローカル接続・サーバー起動が必要）</div>
+  <label for="llmModel">モデル</label>
+  <input type="text" id="llmModel" placeholder="fugu-max">
+  <div class="hint">例：<code>fugu-max</code>（Sakana Fugu Max v2）、ローカルなら <code>neutrino-2</code></div>
+  <label for="llmApiKey">APIキー</label>
+  <input type="password" id="llmApiKey" placeholder="sk-…">
+  <div class="hint">Sakana のキーは <code>console.sakana.ai</code> で発行できます。Neutrino-2 のキーは利用者自身のサーバー設定から取得してください。</div>
+  <div>
+    <button id="testChat">接続テスト</button>
+  </div>
+  <div id="statusChat"></div>
+
+  <h2>判定ルール（ヒューリスティック R1〜R6）</h2>
+  <div class="rules">
+    <label><input type="checkbox" id="rule-r1"> <b>R1 連番シリーズ</b>：同一ショップが4件以上同時投稿し、タイトルが番号以外同一</label>
+    <label><input type="checkbox" id="rule-r2"> <b>R2 連番＋大量点数</b>：Vol.などの連番と「48種／144PNG／96枚」などの大量点数が両方ある</label>
+    <label><input type="checkbox" id="rule-r3"> <b>R3 キーワード詰め込み</b>：60文字以上で区切り記号が4つ以上、または「無料お試し」＋連番・大量点数</label>
+    <label><input type="checkbox" id="rule-r4"> <b>R4 大量点数パック</b>：30点以上の点数を売りにしたタイトル</label>
+    <label><input type="checkbox" id="rule-r5"> <b>R5 連投テンプレート</b>（要確認どまり）：同一ショップの3件以上が書式（前置き＋括弧書き）で完全一致</label>
+    <label><input type="checkbox" id="rule-r6"> <b>R6 連投（大量）</b>：同一ショップが1ページにしきい値件数以上（品質とは別軸。量そのものが迷惑行為とみなされる）</label>
+  </div>
+  <p class="hint">非表示は <b>R1、または R2〜R4 のうち2つ以上、または R6</b>。要確認は1つだけ当てはまるもの。非表示にしたものはページ右下のパネルに理由付きで残り、1件ずつ表示に戻せます。</p>
+
+  <label for="r6Threshold">R6 のしきい値（件／ページ）</label>
+  <input type="number" id="r6Threshold" min="2" max="30" step="1" value="8">
+  <div class="hint">既定 8件（2026-12-31 に本人が確定）。Mesh Drawer の19件連投や yaschan の9件連投が該当します。</div>
+
+  <h2>モデルの確信度しきい値</h2>
+  <label for="autoHideConfidence">自動非表示にする確信度：<span id="autoHideConfidenceVal">0.70</span></label>
+  <input type="range" id="autoHideConfidence" min="0.5" max="0.95" step="0.05" value="0.7">
+  <div class="hint">Jev/Laya の「hide」判定は、確信度がこの値以上のときだけ自動で非表示にします。確信度がこの値を下回るもの・不明なものは「要確認」として残します。既定 0.70 は出発点の値です（n=3 の検証データから決めたもので、較正された値ではありません）：正しく隠れた1件は確信度0.92、誤って隠れた2件は0.33・0.37で、0.70 はその間に入ります。詳しくは <code>extension-v0.2-report.md</code> を参照。Chat Completions 系には確信度がないため適用されません。</div>
+
+  <h2>判定結果のキャッシュ期間</h2>
+  <label for="cacheTtlHours">キャッシュの有効期間</label>
+  <select id="cacheTtlHours">
+    <option value="6">6時間</option>
+    <option value="24">24時間（既定）</option>
+    <option value="72">3日間</option>
+    <option value="168">7日間</option>
+  </select>
+  <div class="hint">モデル判定の結果をこの期間だけ使い回します。BOOTH新着の入れ替わりは速く、1時間で60件中11件しか残らないため、既定は24時間です（v0.2 は7日間でした）。判定ロジックが変わると古い結果は自動で無効になります。</div>
+
+  <h2>表示まわり</h2>
+  <label for="borderlineBehavior">ボーダーライン（要確認）の扱い</label>
+  <select id="borderlineBehavior">
+    <option value="badge">目印（要確認バッジ）付きで表示する</option>
+    <option value="hide">非表示にする</option>
+  </select>
+  <label for="hideStyle">非表示の見せ方</label>
+  <select id="hideStyle">
+    <option value="collapse">1行に折りたたむ（理由＋戻すボタン。スクロール位置が安定）</option>
+    <option value="remove">完全に消す</option>
+  </select>
+  <label for="panelVerbosity">パネルの詳細度</label>
+  <select id="panelVerbosity">
+    <option value="full">詳細（非表示一覧に理由も表示）</option>
+    <option value="compact">簡潔（非表示一覧はタイトルのみ）</option>
+  </select>
+
+  <div>
+    <button class="primary" id="save">保存する</button>
+  </div>
+  <div id="status"></div>
+
+  <script src="options.js"></script>
+</body>
+</html>

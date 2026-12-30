@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+*.key
+*api-key*
+node_modules/
+.test-output/
+*.zip

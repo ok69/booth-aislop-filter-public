@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>BOOTH AISLOPフィルター</title>
+<style>
+  body { width: 300px; margin: 0; padding: 12px; font-family: system-ui, sans-serif; font-size: 13px; background: #18181b; color: #fafafa; }
+  h1 { font-size: 14px; margin: 0 0 8px; }
+  .stats { background: #27272a; border-radius: 8px; padding: 10px; margin-bottom: 10px; line-height: 1.7; }
+  .stats b { font-size: 16px; }
+  button { width: 100%; margin-top: 6px; padding: 8px; border-radius: 8px; border: 1px solid #52525b; background: #27272a; color: #fafafa; cursor: pointer; font-size: 13px; }
+  button:hover { background: #3f3f46; }
+  button.primary { background: #2563eb; border-color: #2563eb; }
+  .note { color: #a1a1aa; font-size: 11px; margin-top: 10px; line-height: 1.6; }
+  .warn { color: #fca5a5; }
+</style>
+</head>
+<body>
+  <h1>BOOTH AISLOPフィルター</h1>
+  <div class="stats" id="stats">読み込み中…</div>
+  <button class="primary" id="rejudge">LLMで再判定する</button>
+  <button id="toggle">フィルター ON/OFF</button>
+  <button id="options">設定を開く</button>
+  <div class="note" id="note"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
