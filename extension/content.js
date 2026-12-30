@@ -406,7 +406,8 @@
     );
   }
 
-  function processPage(llmPass) {
+  function processPage(llmPass, forceRefresh) {
+    var countBefore = seen.size;
     var fresh = collectNewCards();
     if (!settings.enabled) {
       // Disabled: track new cards but judge nothing and send nothing.
@@ -416,7 +417,10 @@
       return;
     }
     ensureObserver();
-    if (fresh.length) {
+    // Page-dependent rules also change when cards are removed. Explicit
+    // re-enabling or undoing restores must reapply verdicts even if the
+    // list itself is unchanged. Cached/pending model results remain intact.
+    if (forceRefresh || fresh.length || seen.size !== countBefore) {
       computePageContext();
       judgeHeuristicAll();
     }
@@ -448,7 +452,7 @@
     settings.enabled = on;
     chrome.storage.sync.set({ enabled: on });
     if (on) {
-      processPage(true);
+      processPage(true, true);
     } else {
       seen.forEach(function (item) {
         item.verdict = "show";
@@ -593,7 +597,7 @@
           // processPage and hidden again if they still qualify.
           userShown.clear();
           saveUserShown();
-          processPage(true);
+          processPage(true, true);
         } else if (act === "rejudge") {
           chrome.runtime.sendMessage({ type: "clearCache" }, function () {
             seen.forEach(function (item) { item.modelVerdict = null; });

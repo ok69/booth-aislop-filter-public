@@ -1,0 +1,17 @@
+const A=require('node:assert/strict'), R=require('../extension/rules.js'), B=require('../extension/background.js');let out=[];function T(n,f){try{f();out.push({n,pass:true})}catch(e){out.push({n,pass:false,error:e.message})}}const item=(id,title,shop='A')=>({id:String(id),title,shop});
+const v=(items,opts)=>R.judgeAll(items,opts);
+T('R1 4 shop 3 numbered',()=>A.deepEqual(v([item(1,'模型1'),item(2,'模型2'),item(3,'模型3'),item(4,'別商品')]).map(x=>x.verdict),['hidden','hidden','hidden','show']));
+T('R1 below threshold',()=>A.ok(v([item(1,'模型1'),item(2,'模型2'),item(3,'模型3')]).every(x=>x.verdict==='show')));
+T('R2 standalone borderline',()=>A.equal(v([item(1,'Vol.1 48種')])[0].verdict,'borderline'));
+T('R3 bait plus R2 hidden',()=>A.equal(v([item(1,'Vol.1 48種 無料お試し')])[0].verdict,'hidden'));
+T('R4 29 vs 30',()=>A.deepEqual(v([item(1,'作品29点'),item(2,'作品30点')]).map(x=>x.verdict),['show','borderline']));
+T('R5 exact pair only',()=>A.deepEqual(v([item(1,'【A】赤（X）'),item(2,'【A】青（X）'),item(3,'【A】黄（X）'),item(4,'【A】緑（Y）')]).map(x=>x.verdict),['borderline','borderline','borderline','show']));
+T('R5 cross counts not pair',()=>A.ok(v([item(1,'【A】赤（X）'),item(2,'【A】青（Y）'),item(3,'【A】黄（Y）'),item(4,'【B】緑（X）'),item(5,'【B】紫（X）')]).every(x=>x.verdict==='show')));
+T('R6 7 vs 8',()=>{let a=Array.from({length:7},(_,i)=>item(i,'商品'+String.fromCharCode(65+i)));A.ok(R.applyR6(a,v(a),8).every(x=>x.verdict==='show'));a.push(item(8,'別商品'));A.ok(R.applyR6(a,v(a),8).every(x=>x.verdict==='hidden'))});
+T('R6 unrelated shop stays visible',()=>{let a=Array.from({length:8},(_,i)=>item(i,'商品'+String.fromCharCode(65+i)));a.push(item(99,'別商品','B'));A.equal(R.applyR6(a,v(a),8).at(-1).verdict,'show')});
+T('all rules disabled',()=>A.equal(v([item(1,'Vol.1 48点 無料お試し')],{rules:{r1:false,r2:false,r3:false,r4:false,r5:false}})[0].verdict,'show'));
+T('unknown model confidence',()=>A.equal(B.parseSystemOneAnswer('hide').confidence,null));
+T('model probabilities fallback',()=>A.equal(B.parseSystemOneAnswer({choice:'hide',probabilities:{hide:.75}}).confidence,.75));
+T('malformed model answer fail open',()=>A.equal(B.systemOneVerdicts([item(1,'title')],{answers:{item_1:{choice:'other'}}},'test')[0].verdict,'show'));
+T('cache version and TTL',()=>{let key=B.cacheKey('jev','model','1');let data={[key]:{ts:Date.now()},['jev|model|v2|2']:{ts:Date.now()},[B.cacheKey('jev','model','3')]:{ts:Date.now()-86400001}};A.deepEqual(Object.keys(B.pruneCache(data,86400000)),[key])});
+console.log(JSON.stringify({tests:out,passed:out.filter(x=>x.pass).length,total:out.length},null,2));process.exitCode=out.some(x=>!x.pass)?1:0;
