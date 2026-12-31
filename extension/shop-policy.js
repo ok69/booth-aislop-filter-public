@@ -13,6 +13,13 @@
       return host;
     } catch (_) { return null; }
   }
+  function isListUrl(href) {
+    try {
+      var u=new URL(href);
+      return u.origin==="https://booth.pm"&&!u.username&&!u.password&&
+        (u.pathname==="/ja/items"||u.pathname.startsWith("/ja/browse/")||u.pathname.startsWith("/ja/search/"));
+    } catch (_) { return false; }
+  }
   function generationKey(href) {
     try { var url = new URL(href); return url.origin + url.pathname + url.search; }
     catch (_) { return String(href || "").split("#")[0]; }
@@ -52,6 +59,6 @@
     }
     return {observe:observe,isSuppressed:function(k){return isShopKey(k)&&latched.has(k)},triggerCount:function(k){return latched.get(k)||0},windowSize:function(){return queue.length}};
   }
-  root.BoothSlopShopPolicy={shopKey:shopKey,isShopKey:isShopKey,generationKey:generationKey,createOccupancy:createOccupancy};
+  root.BoothSlopShopPolicy={shopKey:shopKey,isShopKey:isShopKey,isListUrl:isListUrl,generationKey:generationKey,createOccupancy:createOccupancy};
   if(typeof module!=="undefined"&&module.exports)module.exports=root.BoothSlopShopPolicy;
 })(typeof globalThis!=="undefined"?globalThis:this);

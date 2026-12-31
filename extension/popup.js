@@ -16,8 +16,8 @@
 
   function render(stats) {
     if (!stats) {
-      statsEl.innerHTML = "このタブはBOOTHの新着・検索ページではありません。";
-      noteEl.textContent = "https://booth.pm/ja/browse/… を開いてください。";
+      statsEl.innerHTML = "このタブはBOOTHの商品一覧ページではありません。";
+      noteEl.textContent = "BOOTHのカテゴリ、キーワード検索、タグ検索の一覧を開いてください。";
       return;
     }
     var backendLabel = stats.backend === "jev" ? "Jev"

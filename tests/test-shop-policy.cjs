@@ -14,3 +14,15 @@ test('rolling window is 60 distinct products and unknown shops occupy positions 
 test('same-name other key unaffected and latched reason records threshold window count',()=>{const o=tracker();o.observe('p',Array.from({length:8},(_,i)=>item(i,'a.booth.pm')),8);assert.equal(o.isSuppressed('a.booth.pm'),true);assert.equal(o.isSuppressed('b.booth.pm'),false);assert.equal(o.triggerCount('a.booth.pm'),8)});
 test('generation identity ignores fragments but changes on query/page navigation',()=>{assert.equal(S.generationKey('https://booth.pm/ja/browse/x?p=1#a'),S.generationKey('https://booth.pm/ja/browse/x?p=1#b'));assert.notEqual(S.generationKey('https://booth.pm/ja/browse/x?p=1'),S.generationKey('https://booth.pm/ja/browse/x?p=2'))});
 test('late shop identity enriches a window entry exactly once',()=>{const o=tracker();o.observe('p',Array.from({length:7},(_,i)=>item(i,'a.booth.pm')),8);o.observe('p',[item(99,null)],8);o.observe('p',[item(99,null)],8);assert.equal(o.isSuppressed('a.booth.pm'),false);o.observe('p',[item(99,'a.booth.pm')],8);assert.equal(o.triggerCount('a.booth.pm'),8);assert.equal(o.windowSize(),8)});
+
+// BOOTH list URLs must be supported without injecting on product detail or other hosts.
+test('manifest includes category, keyword and query-only item lists; excludes detail pages',()=>{
+ const manifest=require('../extension/manifest.json');const patterns=manifest.content_scripts[0].matches;
+ const matches=(url)=>patterns.some(p=>new RegExp('^'+p.split('*').map(s=>s.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&')).join('.*')+'$').test(url));
+ for(const url of ['https://booth.pm/ja/browse/3D?sort=new','https://booth.pm/ja/search/VRChat?sort=popular','https://booth.pm/ja/items','https://booth.pm/ja/items?tags%5B%5D=VRChat'])assert.ok(matches(url),url);
+ for(const url of ['https://booth.pm/ja/items/1234','https://booth.pm/ja/items/1234?query=x','https://booth.pm/ja/items-extra','https://booth.pm/ja/searchfake/VRChat','https://x.booth.pm/ja/search/VRChat','https://accounts.booth.pm/orders'])assert.equal(matches(url),false,url);
+});
+test('list route guard rejects product details and non-BOOTH hosts',()=>{
+ for(const url of ['https://booth.pm/ja/browse/3D?sort=new','https://booth.pm/ja/search/VRChat?sort=popular','https://booth.pm/ja/items','https://booth.pm/ja/items?tags%5B%5D=VRChat'])assert.equal(S.isListUrl(url),true,url);
+ for(const url of ['https://booth.pm/ja/items/1234','https://booth.pm/ja/items-extra','https://booth.pm/ja/searchfake/VRChat','https://x.booth.pm/ja/search/VRChat','https://accounts.booth.pm/orders','http://booth.pm/ja/items','https://a@booth.pm/ja/items'])assert.equal(S.isListUrl(url),false,url);
+});

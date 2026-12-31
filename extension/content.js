@@ -10,6 +10,8 @@
 (function () {
   "use strict";
 
+  // Static manifest matches plus a pathname guard; file fixtures are not site pages.
+  if (location.protocol === "https:" && !BoothSlopShopPolicy.isListUrl(location.href)) return;
   var CARD_SEL = "li.item-card[data-product-id]";
   var PANEL_ID = "booth-slop-panel";
 
