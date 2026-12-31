@@ -1,4 +1,4 @@
-// BOOTH AISLOPフィルター — background service worker (v0.2)
+// ミルシグ for BOOTH — background service worker (v0.2)
 // Owns all model calls (keeps API keys out of the page) and caches verdicts
 // in chrome.storage.local (24h default, per item id + backend + model +
 // cache version).
@@ -19,24 +19,24 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   // Jev / System One question wording. Changing this requires a cache version bump.
   var JEV_OPTIONS = ["hide", "borderline", "show"];
   var JEV_INSTRUCTIONS =
-    "このBOOTHの3Dモデル商品は、量産型の低品質商品（AISLOP）か？" +
+    "BOOTHの3Dモデル商品一覧を整理するとき、この商品に明確な反復・数量・書式の手掛かりがあるか？作品の品質、制作方法、作り手の価値を断定しない。" +
     "hide: 明確な量産パターンがある（番号以外同一タイトルでの連番シリーズ、" +
     "Vol.などの連番と48種・144PNG・96枚のような大量点数の組み合わせ、" +
     "キーワードを羅列しただけのタイトル、30点以上の大量点数パック）。" +
-    "borderline: 疑わしいが確証がない（同じショップの連投で書式が完全一致、" +
+    "borderline: 一覧整理の手掛かりがあるが判断できない（同じショップの連投で書式が完全一致、" +
     "タイトルがキーワード詰め込み気味）。" +
-    "show: 普通の商品。題材がバラバラな複数出品や、目的のはっきりした素材集はshow。";
+    "show: 表示を維持する。題材がバラバラな複数出品や、目的のはっきりした素材集はshow。";
   var JEV_CRITERIA = {
-    hide: "clear mass-production pattern: numbered series with identical titles except a number, serial volume plus bulk counts, keyword-stuffed title, or a bulk point pack",
-    borderline: "suspicious but not certain: uniform template burst from one shop, or a title that looks keyword-stuffed",
-    show: "a normal product: varied subjects, a clear purpose, or a legitimate material/texture pack",
+    hide: "clear browsing-organization pattern: numbered series with identical titles except a number, serial volume plus bulk counts, keyword-stuffed title, or a bulk point pack",
+    borderline: "possible browsing-organization pattern: uniform template burst from one shop, or a title that looks keyword-stuffed",
+    show: "keep displayed: varied subjects, a clear purpose, or a legitimate material/texture pack",
   };
 
   var SYSTEM_PROMPT =
-    "あなたはBOOTHの3Dモデル新着に紛れ込む「AISLOP」（量産型の低品質AI生成・テンプレート生成商品）を見分ける判定者です。" +
+    "あなたはBOOTHの3Dモデル新着の一覧整理を補助します。作品の品質、制作方法、作り手の価値を断定しないでください。" +
     "タイトル・ショップ名・価格・カテゴリだけから判定してください。" +
-    "非表示（hide）にするのは、明確な量産パターンだけです：タイトルが番号以外同一の連番シリーズ、Vol.などの連番と「48種／144PNG／96枚」のような大量点数の組み合わせ、タグを羅列しただけのキーワード詰め込みタイトル、30点以上の大量点数パック。" +
-    "ショップが複数投稿しているだけ、タイトルが長いだけ、テクスチャ・素材集であるだけでは非表示にしないでください。迷ったら show にしてください。" +
+    "非表示（hide）にするのは、明確な一覧整理の手掛かりだけです：タイトルが番号以外同一の連番シリーズ、Vol.などの連番と「48種／144PNG／96枚」のような大量点数の組み合わせ、タグを羅列しただけのキーワード詰め込みタイトル、30点以上の大量点数パック。" +
+    "ショップが複数投稿しているだけ、タイトルが長いだけ、テクスチャ・素材集であるだけでは非表示にしないでください。迷ったら show にしてください。理由は観察できるタイトル・数量・反復の特徴だけを説明し、批判的な表現を避けてください。" +
     "出力はJSON配列のみ：[{\"id\": \"商品ID\", \"verdict\": \"hide\"|\"borderline\"|\"show\", \"reason\": \"短い日本語の理由\"}]。他の文章は書かないでください。";
 
   var BATCH_SIZE = 30;
@@ -45,7 +45,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   // after the logic that produced them changed. The version is part of
   // the cache key; pruneCache drops entries written under any other
   // version. (v0.1/v0.2 wrote unversioned keys, which never match.)
-  var CACHE_VERSION = "v4";
+  var CACHE_VERSION = "v5";
   // Default cache TTL: 24 hours (v0.2.1, was 7 days). BOOTH new arrivals
   // turn over fast — two snapshots an hour apart shared only 11 of 60
   // items — so a week-old verdict is unlikely to be reused and may be

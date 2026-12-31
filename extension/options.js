@@ -1,4 +1,4 @@
-// BOOTH AISLOPフィルター — options page (v0.3.0)
+// ミルシグ for BOOTH — options page (v0.3.0)
 (function () {
   "use strict";
 
@@ -298,7 +298,7 @@
     Object.values(votes||{}).forEach(function(v){
       if(v&&v.source==="explicit-preference"&&Object.prototype.hasOwnProperty.call(counts,v.choice))counts[v.choice]++;
     });
-    document.getElementById("preferenceStats").textContent="明示投票 "+(counts.show+counts.hidden+counts.borderline)+"件（見たい "+counts.show+"・見たくない "+counts.hidden+"・分かんない "+counts.borderline+"）";
+    document.getElementById("preferenceStats").textContent="明示投票 "+(counts.show+counts.hidden+counts.borderline)+"件（★★★ "+counts.show+"・★★ "+counts.borderline+"・★ "+counts.hidden+"）";
   }
   document.getElementById("exportPreferences").addEventListener("click",function(){
     chrome.storage.local.get({preferenceVotes:{}},function(l){

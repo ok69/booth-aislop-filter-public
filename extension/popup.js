@@ -1,4 +1,4 @@
-// BOOTH AISLOPフィルター — popup
+// ミルシグ for BOOTH — popup
 (function () {
   "use strict";
 
@@ -26,8 +26,8 @@
     statsEl.innerHTML =
       "<b>" + stats.total + "</b> 件中 <b>" + stats.hidden + "</b> 件非表示・<b>" +
       stats.borderline + "</b> 件要確認<br>" +
-      (stats.modelConfigured && stats.mode !== "heuristic" ? "AI連携：" + backendLabel : "基本フィルター") +
-      " ／ フィルター: " + (stats.enabled ? "ON" : "OFF");
+      (stats.modelConfigured && stats.mode !== "heuristic" ? "AI連携：" + backendLabel : "基本の一覧整理") +
+      " ／ 一覧整理: " + (stats.enabled ? "ON" : "OFF");
     noteEl.textContent = stats.mode === "heuristic" || !stats.modelConfigured ? "追加設定なしで利用できます。AI連携は任意です。" : "AI連携：設定済み（" + backendLabel + "）";
     noteEl.className = "note";
     document.getElementById("rejudge").hidden = stats.mode === "heuristic" || !stats.modelConfigured;

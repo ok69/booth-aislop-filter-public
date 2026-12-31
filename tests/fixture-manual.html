@@ -6,6 +6,8 @@ const a=card(1,'商品A','A'),b=card(2,'商品B','A'),c=card(3,'商品C','B');c.
 setTimeout(async()=>{try{
  check('legacy name is retained but not applied to same-name shops',!hidden(a)&&!hidden(c)&&saved.blockedShops.A===1,true);
  check('three vote choices adjacent to native favorite',fav.nextElementSibling?.className==='booth-slop-preference'&&fav.nextElementSibling.querySelectorAll('button').length===3, fav.nextElementSibling?.className);
+ check('stars preserve three explicit choices and accessible labels', ['show','borderline','hidden'].every((k,i)=>{const b=a.querySelector('[data-choice='+k+']');return b?.textContent==='★'.repeat(3-i)&&b.getAttribute('aria-label')===['見たい','迷う','見たくない'][i]}), fav.nextElementSibling?.textContent);
+
  fav.nextElementSibling.querySelector('[data-choice=show]').click();await pause();check('explicit vote selected and no hide',!hidden(a)&&saved.preferenceVotes['1'].choice==='show'&&a.querySelector('[data-choice=show]').getAttribute('aria-pressed')==='true',saved.preferenceVotes['1'].choice);
  a.querySelector('[data-choice=borderline]').click();await pause();check('revote replaces with unsure',saved.preferenceVotes['1'].choice==='borderline',saved.preferenceVotes['1'].choice);
  check('first release has no training CTA',!panel().querySelector('[data-act=applyPreferences]')&&!panel().textContent.includes('好みを反映'),panel().textContent);const votesLink=panel().querySelector('[data-act=openVoteData]');check('vote data route visible',!!votesLink,!!votesLink);votesLink?.click();await pause();check('vote route opens separate data view',openedOptions.length===1&&openedOptions[0].endsWith('options.html?view=votes'),openedOptions);

@@ -1,4 +1,4 @@
-// BOOTH AISLOPフィルター — content script (v0.3.0)
+// ミルシグ for BOOTH — content script (v0.3.0)
 // BOOTH list extraction and rendering. The pure judgment policy lives in
 // judgment.js; rules.js computes product-pattern evidence and the separate
 // R6 shop-occupancy evidence. The UI owns explicit actions and preferences.
@@ -196,7 +196,7 @@
     });
   }
 
-  var PREFERENCE_CHOICES = [["show", "見たい"], ["hidden", "見たくない"], ["borderline", "分かんない"]];
+  var PREFERENCE_CHOICES = [["show", "★★★", "見たい"], ["borderline", "★★", "迷う"], ["hidden", "★", "見たくない"]];
   function vote(item, choice) {
     sendManual({ action: "vote", choice: choice, item: item.data });
   }
@@ -214,7 +214,7 @@
     wrap.className = "booth-slop-preference";
     wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", "この商品への好み");
     PREFERENCE_CHOICES.forEach(function (pair) {
-      var b = document.createElement("button"); b.type = "button"; b.textContent = pair[1];
+      var b = document.createElement("button"); b.type = "button"; b.textContent = pair[1]; b.setAttribute("aria-label", pair[2]); b.title = pair[2];
       b.className = "booth-slop-vote"; b.setAttribute("data-choice", pair[0]);
       b.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); vote(item, pair[0]); });
       wrap.appendChild(b);
@@ -329,7 +329,7 @@
     }
     var labelEl = item.collapsedRow.querySelector(".booth-slop-collapsed-label");
     labelEl.textContent =
-      "非表示： " + (item.reasons[0] || "AISLOP判定") + " — 「" + item.data.title + "」";
+      "非表示： " + (item.reasons[0] || "一覧整理の判定") + " — 「" + item.data.title + "」";
     labelEl.title = (item.reasons || []).join("\n");
     updateVoteButtons(item);
   }
@@ -790,9 +790,9 @@
       if (!found.created && offSig === lastPanelSignature) return;
       lastPanelSignature = offSig;
       panel.innerHTML =
-        '<div class="booth-slop-head"><span>BOOTH AISLOPフィルター</span>' +
+        '<div class="booth-slop-head"><span>ミルシグ for BOOTH</span>' +
         '<button class="booth-slop-btn" data-act="toggle">OFF → ON</button></div>' +
-        '<div class="booth-slop-sub">フィルターはオフです。</div>';
+        '<div class="booth-slop-sub">一覧整理はオフです。</div>';
       bindPanel(panel);
       return;
     }
@@ -833,7 +833,7 @@
               '<button class="booth-slop-btn" data-act="unhide" data-id="' + item.data.id + '">表示する</button>' +
               (item.data.shopKey ? ' <button class="booth-slop-btn" data-act="blockShop" data-id="' + escAttr(item.data.id) + '">このショップを隠す</button>' : '') +
               '<div class="booth-slop-preference" role="group" aria-label="この商品への好み">' + PREFERENCE_CHOICES.map(function (pair) {
-                return '<button class="booth-slop-vote" data-act="vote" data-id="' + escAttr(item.data.id) + '" data-choice="' + pair[0] + '" aria-pressed="' + String((preferenceVotes[item.data.id] || {}).choice === pair[0]) + '">' + pair[1] + '</button>';
+                return '<button class="booth-slop-vote" data-act="vote" data-id="' + escAttr(item.data.id) + '" data-choice="' + pair[0] + '" aria-label="' + escAttr(pair[2]) + '" title="' + escAttr(pair[2]) + '" aria-pressed="' + String((preferenceVotes[item.data.id] || {}).choice === pair[0]) + '">' + pair[1] + '</button>';
               }).join("") + '</div>' +
               "</div>"
             );
@@ -842,11 +842,11 @@
         "</div>";
     }
     var modeNote = settings.mode === "heuristic" || (!modelConfigured&&!credentialError&&!modelAuthorizationFailed)
-      ? "（基本フィルター）"
+      ? "（基本の一覧整理）"
       : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelAuthorizationFailed ? "：認証エラー（ルール判定中）" : modelConfigured ? "" : credentialError ? "：認証情報を確認（ルール判定中）" : "：未設定（ルール判定中）") + "）";
     var blockedCount = Object.keys(blockedShopKeys).length;
     panel.innerHTML =
-      '<div class="booth-slop-head"><span>BOOTH AISLOPフィルター</span>' +
+      '<div class="booth-slop-head"><span>ミルシグ for BOOTH</span>' +
       '<button class="booth-slop-btn" data-act="toggle">ON → OFF</button></div>' +
       '<div class="booth-slop-sub">' +
       c.total + "件中 " + c.hidden + "件非表示・" + c.borderline + "件要確認" + modeNote +

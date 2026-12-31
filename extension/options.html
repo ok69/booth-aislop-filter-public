@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>BOOTH AISLOPフィルター — 設定</title>
+<title>ミルシグ for BOOTH — 設定</title>
 <style>
   body { max-width: 620px; margin: 24px auto; padding: 0 16px; font-family: system-ui, sans-serif; font-size: 14px; line-height: 1.6; background: #fafafa; color: #18181b; }
   h1 { font-size: 18px; }
@@ -34,7 +34,7 @@
 </style>
 </head>
 <body>
-  <h1>BOOTH AISLOPフィルター — 設定（v0.3.0）</h1>
+  <h1>ミルシグ for BOOTH — 設定（v0.3.0）</h1>
   <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
   <nav class="settings-nav" aria-label="設定の種類">
@@ -43,7 +43,7 @@
     <button type="button" id="navAdvanced" aria-pressed="false">AI連携（任意）</button>
   </nav>
   <section id="viewBasic">
-  <p>標準フィルターはインストール直後から使えます。追加ソフトやAPIキーは不要です。非表示の強さは商品一覧でいつでも調整できます。</p>
+  <p>標準の一覧整理はインストール直後から使えます。追加ソフトやAPIキーは不要です。非表示の強さは商品一覧でいつでも調整できます。</p>
   <h2>商品名などのルール（R1〜R5）</h2>
   <div class="rules">
     <label><input type="checkbox" id="rule-r1"> <b>R1 連番シリーズ</b>：同一ショップの商品が一覧に4件以上あり、タイトルが番号以外同一</label>
@@ -55,7 +55,7 @@
   </div>
   <p class="hint">ルール優先モードの確定非表示は <b>R1、または R2〜R4 のうち2つ以上</b>。要確認は1つだけ当てはまるもの。非表示にしたものは一覧下部の非表示一覧に理由付きで残り、1件ずつ表示に戻せます。</p>
 
-  <h2>ショップの一覧占有フィルター（全モード共通）</h2>
+  <h2>ショップの一覧表示量の調整（全モード共通）</h2>
   <label><input type="checkbox" id="rule-r6"> 同一ショップの商品が多数並ぶ場合に非表示（R6）</label>
   <label for="r6Threshold">直近60商品以内のしきい値</label>
   <input type="number" id="r6Threshold" min="2" max="30" step="1" value="8">
@@ -95,7 +95,7 @@
   </section>
   <section id="viewVotes" hidden>
   <h2>投票データの管理</h2>
-  <p class="hint">「見たい」「見たくない」「分かんない」の明示的な票だけを端末に保存します。ミルシグの preference-v1 JSON と相互に取り込めます。手動非表示・ショップブロックは学習票に変換しません。</p>
+  <p class="hint">「★★★ 見たい」「★★ 迷う」「★ 見たくない」の明示的な票だけを端末に保存します。ミルシグの preference-v1 JSON と相互に取り込めます。手動非表示・ショップブロックは学習票に変換しません。星は商品の品質ではなく、自分の第一印象を表します。</p>
   <div id="preferenceStats"></div>
   <button id="exportPreferences">好みの投票JSONを書き出す</button>
   <label for="importPreferencesFile">ミルシグなどの投票JSON</label>
@@ -103,12 +103,12 @@
   <div id="preferencePreview" role="status"></div>
   <button id="importPreferences" disabled>確認して好みの票を取り込む</button>
   <div id="statusPreferences" role="status"></div>
-  <p class="hint">同じ商品は新しい日時の票を保存し、同日時の食い違いは既存票を保持します。初版は投票の記録と入出力に対応します。投票は自動非表示判定に使われません。将来の個人フィルターに備え、JSONを保存できます。</p>
+  <p class="hint">同じ商品は新しい日時の票を保存し、同日時の食い違いは既存票を保持します。初版は投票の記録と入出力に対応します。投票は自動非表示判定に使われません。将来の個人向け推薦に備え、JSONを保存できます。</p>
 
   </section>
   <section id="viewAdvanced" hidden>
   <h2>AIを使って判定する（任意）</h2>
-  <p>標準フィルターだけなら設定不要です。AI連携は既存の判定サービスを利用するもので、投票の学習は行いません。</p>
+  <p>標準の一覧整理だけなら設定不要です。AI連携は既存の判定サービスを利用するもので、投票の学習は行いません。</p>
   <label class="inline"><input type="radio" name="mode" value="heuristic"> ルールのみ（無料・即時・オフライン）</label>
   <label class="inline"><input type="radio" name="mode" value="hybrid"> ルール優先＋補助モデル（要確認のみをモデルに送信・既定）</label>
   <label class="inline"><input type="radio" name="mode" value="model"> モデル優先・全件判定（表示候補の全件を設定したモデルに送信。内容ルールの強制非表示なし）</label>

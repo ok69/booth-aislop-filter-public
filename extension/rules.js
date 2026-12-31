@@ -1,4 +1,4 @@
-// Shared heuristic rules R1-R5 for AISLOP detection.
+// Shared heuristic rules R1-R5 for browsing-volume and title-pattern organization.
 // Ported 1:1 from the Python judge used for the 2026-12-31 one-off HTML
 // (workspace/booth-filter/parse_judge.py). Same verdicts on the same items:
 // hidden 5 / borderline 6 / show 49 on the 2026-12-31 00:20 JST fetch.
