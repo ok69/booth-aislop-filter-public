@@ -23,10 +23,16 @@
   }
 
   var credentialError=false,credentialReady=false;
-  var credentialNames=["jevApiKey","llmApiKey","preferenceToken"];
+  var credentialNames=["jevApiKey","llmApiKey"],legacyPreferenceToken="";
+  var views=["Basic","Votes","Advanced"];
+  function showView(selected){views.forEach(function(v){document.getElementById("view"+v).hidden=v!==selected;document.getElementById("nav"+v).setAttribute("aria-pressed",String(v===selected));});document.getElementById("generalSave").hidden=selected==="Votes";}
+  views.forEach(function(v){document.getElementById("nav"+v).addEventListener("click",function(){showView(v);});});
+  showView(new URLSearchParams(location.search).get("view")==="votes"?"Votes":"Basic");
+  function updateBackendPanels(){var k=radioVal("backend");["Jev","Laya","Chat"].forEach(function(v){document.getElementById("backend"+v).hidden=v.toLowerCase()!==k;});}
+  document.querySelectorAll('input[name="backend"]').forEach(function(el){el.addEventListener("change",updateBackendPanels);});
   function loadCredentials(){
     chrome.runtime.sendMessage({type:"credentialEditor"},function(r){
-      credentialReady=true;credentialError=!r||!r.ok;
+      credentialReady=true;credentialError=!r||!r.ok;legacyPreferenceToken=r&&r.credentials?r.credentials.preferenceToken||"":"";
       credentialNames.forEach(function(k){var el=document.getElementById(k);el.value=r&&r.credentials?r.credentials[k]||"":"";el.disabled=credentialError;});
       var note=document.getElementById("credentialStatus");
       note.textContent=credentialError?"保存済み認証情報を読み出せません。ルールのみは利用可能です。キーを再設定する場合はリセットしてください。":"認証情報はこのブラウザー内で暗号化保存されます。次回起動時の再入力は不要です。";
@@ -52,7 +58,7 @@
       },
       function (s) {
         setRadio("mode", BoothSlopJudgment.modeFor(s));
-        setRadio("backend", s.backend || "jev");
+        setRadio("backend", s.backend || "jev");updateBackendPanels();
         document.getElementById("jevBaseUrl").value = s.jevBaseUrl || "";
         document.getElementById("jevModel").value = s.jevModel || "";
         document.getElementById("layaBaseUrl").value = s.layaBaseUrl || "";
@@ -83,21 +89,8 @@
       parseFloat(ev.target.value).toFixed(2);
   });
 
-  document.getElementById("savePersonalSetup").addEventListener("click",function(){
-    var el=document.getElementById("personalSetupStatus"),token=document.getElementById("preferenceToken").value.trim();
-    if(!credentialReady||credentialError){showStatus(el,"認証情報を確認してください。",false);return;}
-    if(!token){showStatus(el,"更新ツールが発行した接続キーを入力してください。",false);return;}
-    chrome.runtime.sendMessage({type:"savePersonalSetup",token:token},function(r){
-      showStatus(el,r&&r.ok?"保存しました。PC側の更新ツールを起動し、BOOTHへ戻って「好みを反映」を押してください。":"接続キーを保存できませんでした。",!!(r&&r.ok));
-    });
-  });
-
   document.getElementById("save").addEventListener("click", function () {
     if(!credentialReady){showStatus(statusEl,"認証情報を読み込み中です。もう一度お試しください。",false);return;}
-    if (radioVal("mode") === "personal" && (!BoothSlopJudgment.isPersonal({backend:radioVal("backend"),layaModel:document.getElementById("layaModel").value.trim()}) || !document.getElementById("preferenceToken").value.trim())) {
-      showStatus(statusEl, "先に「自分好みのフィルターを作る」の手順で接続キーを保存し、BOOTHで好みを反映してください。", false);
-      return;
-    }
     var rules = {};
     ["r1", "r2", "r3", "r4", "r5", "r6", "r7"].forEach(function (k) {
       rules[k] = document.getElementById("rule-" + k).checked;
@@ -128,7 +121,7 @@
         hideStyle: document.getElementById("hideStyle").value,
         panelVerbosity: document.getElementById("panelVerbosity").value,
       };
-    var secretValues={};credentialNames.forEach(function(k){secretValues[k]=document.getElementById(k).value.trim();});
+    var secretValues={preferenceToken:legacyPreferenceToken};credentialNames.forEach(function(k){secretValues[k]=document.getElementById(k).value.trim();});
     function persist(){
       function settingsWrite(){chrome.storage.sync.set(config,function(){
         if(chrome.runtime.lastError){showStatus(statusEl,"設定を保存できませんでした。",false);return;}
@@ -141,7 +134,7 @@
       });
     }
     var mode=radioVal("mode"),backend=radioVal("backend");
-    if(mode==="heuristic"||mode==="personal"){persist();return;}
+    if(mode==="heuristic"){persist();return;}
     var kind=backend==="chat"?"llm":backend;
     var base=document.getElementById(kind+"BaseUrl").value.trim();
     var model=document.getElementById(kind+"Model").value.trim();

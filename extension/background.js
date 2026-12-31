@@ -105,7 +105,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     return task;
   }
   function trustedOptions(sender){
-    return !!(sender&&chrome.runtime.getURL&&sender.url===chrome.runtime.getURL("options.html"));
+    return !!(sender&&chrome.runtime.getURL&&typeof sender.url==="string"&&[chrome.runtime.getURL("options.html"),chrome.runtime.getURL("options.html")+"?view=votes"].includes(sender.url.split("#")[0]));
   }
 
   // One service worker owns every manual decision. Queue read/modify/write
@@ -193,53 +193,6 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     // A failed write must not block the next independent action.
     manualQueue = run.catch(function () {});
     return run;
-  }
-
-  // Only a deliberate button press sends explicit votes to the local trainer.
-  // No model verdict, manual restore, shop block, or remote endpoint is included.
-  function preferenceRequest(statusOnly) {
-    return Promise.all([storageGet({ preferenceVotes: {}, activatedPreferenceModel: "" }),readCredentials()]).then(function (parts) {
-      var local=Object.assign({},parts[0],parts[1]);
-      if (!local.preferenceToken) return { ok: false, error: "個人フィルターの準備が必要です。投票は保存されています。" };
-      var votes = Object.values(local.preferenceVotes || {}).filter(function (v) { return v && v.source === "explicit-preference"; });
-      if (!statusOnly && !votes.length) return { ok: false, error: "まず商品に投票してください" };
-      var target = "http://127.0.0.1:8765/preferences/" + (statusOnly ? "status" : "train");
-      var opts = { method: statusOnly ? "GET" : "POST", headers: { "Authorization": "Bearer " + local.preferenceToken, "Content-Type": "application/json" } };
-      if (!statusOnly) opts.body = JSON.stringify({ votes: votes });
-      return fetchWithTimeout(target, opts, 8000).then(function (res) { return res.json().then(function (reply) {
-        if (!res.ok || !reply.ok) return { ok: false, error: reply.error || "個人フィルターの更新を受け付けられませんでした" };
-        if (reply.state === "active" && /^booth-personal-[a-f0-9]{12}$/.test(reply.model || "") && reply.model !== local.activatedPreferenceModel) {
-          return new Promise(function (resolve) {
-            chrome.storage.sync.set({ backend: "laya", layaModel: reply.model, layaBaseUrl: "http://127.0.0.1:8000/v1", mode: "personal" }, function () {
-              if (chrome.runtime.lastError) return resolve({ ok:false, error:"更新済みモデルへの切替に失敗しました" });
-              storageSet({ activatedPreferenceModel: reply.model }).then(function () { resolve(reply); });
-            });
-          });
-        }
-        return reply;
-      }); }).catch(function () { return { ok: false, error: "PC側の個人フィルター更新ツールを起動し、接続キーを確認してください。投票は保存されています。" }; });
-    });
-  }
-
-  function judgePersonalBatch(items, cfg) {
-    return fetchWithTimeout("http://127.0.0.1:8765/preferences/judge", {
-      method: "POST", headers: { "Authorization":"Bearer " + cfg.apiKey, "Content-Type":"application/json" },
-      body: JSON.stringify({items:items, model:cfg.model})
-    }, 60000).then(function (res) { return res.json().then(function (r) {
-      if (!res.ok || !r.ok || !Array.isArray(r.verdicts)) return { verdicts: [], errors:[res.status===401||res.status===403?"Laya HTTP "+res.status:"個人Layaを利用できません"] };
-      var allowed = new Set(items.map(function (i) { return String(i.id); }));
-      return { verdicts:r.verdicts.filter(function (v) { return allowed.has(String(v.id)) && ["show","hidden","borderline"].indexOf(v.verdict)!==-1; }), errors:[] };
-    }); }).catch(function () {return {verdicts:[], errors:["個人Layaに接続できません"]};});
-  }
-
-  function judgePersonal(items, cfg) {
-    var verdicts = [], errors = [], chain = Promise.resolve();
-    for (var i = 0; i < items.length; i += BATCH_SIZE) {
-      (function (batch) { chain = chain.then(function () { return judgePersonalBatch(batch, cfg); }).then(function (r) {
-        verdicts.push.apply(verdicts, r.verdicts || []); errors.push.apply(errors, r.errors || []);
-      }); })(items.slice(i, i+BATCH_SIZE));
-    }
-    return chain.then(function () { return {verdicts:verdicts, errors:errors}; });
   }
 
   function sleep(ms) {
@@ -544,10 +497,8 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   // removing hit items would change the shared model input.
   function cacheKey(digest, id) { return CACHE_VERSION + "|" + digest + "|" + encodeURIComponent(String(id)); }
   function batchFingerprint(backend, cfg, items) {
-    var target = cfg.kind === "personal" ? "http://127.0.0.1:8765/preferences/judge"
-      : cfg.baseUrl.replace(/\/+$/, "") + (cfg.kind === "systemone" ? "/systemone" : "/chat/completions");
-    var payload = cfg.kind === "personal" ? {items:items,model:cfg.model}
-      : cfg.kind === "systemone" ? [buildSystemOneBody(items,cfg.model,0),buildSystemOneBody(items,cfg.model,1)] : buildChatBody(cfg.model,items);
+    var target = cfg.baseUrl.replace(/\/+$/, "") + (cfg.kind === "systemone" ? "/systemone" : "/chat/completions");
+    var payload = cfg.kind === "systemone" ? [buildSystemOneBody(items,cfg.model,0),buildSystemOneBody(items,cfg.model,1)] : buildChatBody(cfg.model,items);
     var raw = JSON.stringify([CACHE_VERSION,backend,cfg.kind,target,cfg.model,items.map(function(i){return String(i.id);}),payload]);
     return crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw)).then(function(hash){
       return Array.from(new Uint8Array(hash),function(b){return b.toString(16).padStart(2,"0");}).join("");
@@ -621,7 +572,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       if(batch.every(function(it){return !!cached[keys.get(String(it.id))];})){
         return {verdicts:batch.map(function(it){return verdictFromEntry(it.id,cached[keys.get(String(it.id))]);}),errors:[],usage:null};
       }
-      var run=cfg.kind==="personal"?judgePersonal(batch,cfg):cfg.kind==="systemone"?judgeSystemOne(batch,cfg):judgeChat(batch,cfg);
+      var run=cfg.kind==="systemone"?judgeSystemOne(batch,cfg):judgeChat(batch,cfg);
       return run.then(function(r){
         if(epoch!==cacheEpoch)return staleModel();
         var entries={},returned=new Set();
@@ -669,7 +620,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       if(epoch!==cacheEpoch)return null;
       return Promise.all([
         new Promise(function(resolve){chrome.storage.sync.get({
-          enabled:true,backend:"jev",jevBaseUrl:"https://api.typesafe.ai/v1",jevModel:"jev-latest",
+          enabled:true,mode:"hybrid",backend:"jev",jevBaseUrl:"https://api.typesafe.ai/v1",jevModel:"jev-latest",
           layaBaseUrl:"http://127.0.0.1:8000/v1",layaModel:"laya-multilingual",
           llmBaseUrl:"https://api.sakana.ai/v1",llmModel:"fugu-max",cacheTtlHours:DEFAULT_CACHE_TTL_HOURS
         },resolve);}),
@@ -680,10 +631,10 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       if(results[2].credentialUpdatePending)return {verdicts:[],error:"設定の保存を完了してください。ルール判定は利用できます。"};
       var s=results[0],local=results[1],backend=s.backend||"jev",cfg;
       if(s.enabled===false)return staleModel();
+      // Prior experimental personal configurations remain saved, but this release never uses them.
+      if(s.mode==="personal"||s.mode==="heuristic"||(backend==="laya"&&/^booth-personal-[a-f0-9]{12}$/.test(s.layaModel||"")))return {verdicts:[],error:"ルール判定のみを使用しています"};
       if(backend==="jev")cfg={kind:"systemone",label:"Jev",baseUrl:s.jevBaseUrl,model:s.jevModel,apiKey:local.jevApiKey};
-      else if(backend==="laya")cfg=/^booth-personal-[a-f0-9]{12}$/.test(s.layaModel||"")?
-        {kind:"personal",label:"個人Laya",baseUrl:"http://127.0.0.1:8765",model:s.layaModel,apiKey:local.preferenceToken}:
-        {kind:"systemone",label:"Laya",baseUrl:s.layaBaseUrl,model:s.layaModel,apiKey:""};
+      else if(backend==="laya")cfg={kind:"systemone",label:"Laya",baseUrl:s.layaBaseUrl,model:s.layaModel,apiKey:""};
       else if(backend==="chat")cfg={kind:"chat",label:"LLM",baseUrl:s.llmBaseUrl,model:s.llmModel,apiKey:local.llmApiKey};
       else return {verdicts:[],error:"判定バックエンドが未設定です（設定ページで選択してください）"};
       if(!cfg.baseUrl||!cfg.model||(cfg.kind!=="systemone"&&!cfg.apiKey)||(backend==="jev"&&!cfg.apiKey))
@@ -742,24 +693,8 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
         var work=msg.type==="credentialEditor"?credentials().editor():saveCredentials(msg);
         work.then(sendResponse,function(){sendResponse({ok:false,error:"認証情報を安全に保存できませんでした"});});return true;
       }
-      if (msg.type === "openPersonalSetup") {
-        chrome.runtime.openOptionsPage(function () { sendResponse({ok:!chrome.runtime.lastError}); });
-        return true;
-      }
-      if (msg.type === "savePersonalSetup") {
-        if (!trustedOptions(sender)) { sendResponse({ok:false,error:"Not authorized"});return true; }
-        // Preserve unrelated credentials and settings; do not train or switch modes.
-        var task = credentialQueue.then(async function () {
-          var current = await credentials().editor();
-          if (!current.ok) throw new Error("Credential read failure");
-          return credentials().save(Object.assign({},current.credentials,{preferenceToken:msg.token}),false);
-        });
-        credentialQueue=task.catch(function(){});
-        task.then(sendResponse,function(){sendResponse({ok:false,error:"接続キーを保存できませんでした"});}); return true;
-      }
-      if (msg.type === "applyPreferences" || msg.type === "preferenceStatus") {
-        preferenceRequest(msg.type === "preferenceStatus").then(sendResponse, function () { sendResponse({ok:false,error:"更新状態を取得できません"}); });
-        return true;
+      if(msg.type==="openVoteData"){
+        chrome.tabs.create({url:chrome.runtime.getURL("options.html")+"?view=votes"},function(){sendResponse({ok:!chrome.runtime.lastError});});return true;
       }
       if (msg.type === "manualAction") {
         manualAction(msg).then(sendResponse, function (err) {

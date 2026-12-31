@@ -25,88 +25,25 @@
   code { background: #e4e4e7; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
   .rules { border: 1px solid #e4e4e7; border-radius: 8px; padding: 4px 12px 12px; }
   .rules label { font-weight: 400; }
+  [hidden] { display:none !important; }
+  .settings-nav { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; border-bottom:1px solid #d4d4d8; padding-bottom:12px; }
+  .settings-nav button { margin:0; padding:8px 12px; }
+  .settings-nav button[aria-pressed="true"] { background:#2563eb;color:#fff;border-color:#2563eb;font-weight:700; }
+  #generalSave { position:sticky; bottom:0; background:#fafafa; border-top:1px solid #e4e4e7; padding:8px 0; }
+
 </style>
 </head>
 <body>
   <h1>BOOTH AISLOPフィルター — 設定（v0.3.0）</h1>
   <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
-  <section id="personalSetup" class="rules">
-    <h2>自分好みのフィルターを作る（試験機能）</h2>
-    <p>商品への「見たい・見たくない・分かんない」の投票を使い、あなた専用の判定を学習します。通常のフィルターと投票には追加ツールは不要です。</p>
-    <ol>
-      <li>BOOTHの商品一覧で好みの投票を貯めます。</li>
-      <li>Windows PC用の個人フィルター更新ツールを別途準備し、起動します。更新ツールは本拡張に同梱されていません（試験提供中）。お持ちでなければ、当面は投票を貯めておけます。</li>
-      <li>更新ツールが発行した接続キーを下に入力して保存します。</li>
-      <li>BOOTHへ戻り「好みを反映」を押します。投票はこのPC内の更新ツールだけに送信し、準備が完了したモデルが利用可能になります。</li>
-    </ol>
-    <label for="preferenceToken">個人フィルター更新ツールの接続キー</label>
-    <input type="password" id="preferenceToken" autocomplete="off">
-    <button id="savePersonalSetup">接続キーを保存</button>
-    <div id="personalSetupStatus" role="status"></div>
-    <p class="hint">学習にはLayaという判定モデルを利用します。更新ツール未導入でも、保存した投票を <a href="#exportPreferences">JSONで書き出す</a> ことができます。</p>
-  </section>
-
-  <h2>判定モード</h2>
-  <label class="inline"><input type="radio" name="mode" value="heuristic"> ルールのみ（無料・即時・オフライン）</label>
-  <label class="inline"><input type="radio" name="mode" value="hybrid"> ルール優先＋補助モデル（要確認のみをモデルに送信・既定）</label>
-  <label class="inline"><input type="radio" name="mode" value="model"> モデル優先・全件判定（表示候補の全件を設定したモデルに送信。内容ルールの強制非表示なし）</label>
-  <label class="inline"><input type="radio" name="mode" value="personal"> 自分好みの判定（試験・PC内の学習済みモデル）</label>
-  <label class="inline"><input type="radio" name="mode" value="llm"> 従来互換・ルール優先＋全未確定判定（旧LLMモード）</label>
-  <p class="hint">ショップ非表示と個別の表示例外はどのモードでも有効です。既に非表示と決まったショップはモデル送信を省きます。</p>
-
-  <h2>判定バックエンド（モデル選択）</h2>
-  <p class="hint">外部モデルを使う場合は、接続するHTTPSホストだけをブラウザーで許可します。HTTPはこのPCのlocalhost・127.0.0.1のみ。ルールのみの場合は外部通信しません。</p>
-  <label class="inline"><input type="radio" name="backend" value="jev"> Jev（TypeSafe、ホスト型。既定・推奨）</label>
-  <label class="inline"><input type="radio" name="backend" value="laya"> Laya（ローカル、Jev互換。実験的）</label>
-  <label class="inline"><input type="radio" name="backend" value="chat"> OpenAI互換API（任意の対応モデル）</label>
-  <div class="hint">モデル連携は任意です。結果は推定であり、非表示が正しいことを保証するものではありません。</div>
-
-  <div class="hint" id="credentialStatus" role="status">認証情報を確認しています。</div>
-  <button type="button" id="credentialReset" hidden>認証情報の保存を初期化</button>
-  <p class="hint">モデル通信を有効にすると、表示中の商品のID・タイトル・ショップ・価格・カテゴリ・一覧内の集計情報を、設定した接続先に送信します。個人Layaの「好みを反映」は明示投票のみをローカルサービスへ送ります。判定モデルは任意で、利用料金とキーの管理は利用者ご自身で行ってください。</p>
-  <h2>Jev（TypeSafe）</h2>
-  <label for="jevBaseUrl">Base URL</label>
-  <input type="text" id="jevBaseUrl" placeholder="https://api.typesafe.ai/v1">
-  <label for="jevModel">モデル</label>
-  <input type="text" id="jevModel" placeholder="jev-latest">
-  <label for="jevApiKey">APIキー</label>
-  <input type="password" id="jevApiKey" autocomplete="off" placeholder="TypeSafeのキー">
-  <div class="hint">キーは <code>console.typesafe.ai/keys</code> で発行できます。APIキーはこのPCのブラウザープロファイルに暗号化保存され、同期されません。端末・プロファイル自体が侵害された場合まで防ぐ方式ではありません。外部サービスの利用料金は各提供者の案内をご確認ください。</div>
-  <div>
-    <button id="testJev">Jev 接続テスト</button>
-  </div>
-  <div id="statusJev"></div>
-
-  <h2>Laya（ローカル・実験的）</h2>
-  <div class="warnbox">任意のローカルモデル連携です。判定結果は推定であり、モデルは同梱されません。正確性を確認してから利用してください。</div>
-  <label for="layaBaseUrl">Base URL</label>
-  <input type="text" id="layaBaseUrl" placeholder="http://127.0.0.1:8000/v1">
-  <div class="hint">PC上で <code>laya-serve</code> を起動しておく必要があります（<code>LAYA_DEVICE=cpu LAYA_HOST=127.0.0.1 LAYA_PRELOAD=1 USE_TF=0</code>）。初回はモデルのダウンロード（約1.6GB・約6分）とサーバー起動に時間がかかります。</div>
-  <label for="layaModel">モデル</label>
-  <input type="text" id="layaModel" placeholder="laya-multilingual">
-  <div>
-    <button id="testLaya">Laya 接続テスト</button>
-  </div>
-  <div id="statusLaya"></div>
-
-
-  <h2>OpenAI互換API</h2>
-  <p class="hint">Chat Completions 形式（<code>POST {baseUrl}/chat/completions</code>）のエンドポイント。確信度を返さないため、自動非表示の確信度しきい値は適用されません。</p>
-  <label for="llmBaseUrl">Base URL</label>
-  <input type="text" id="llmBaseUrl" placeholder="https://api.sakana.ai/v1">
-  <div class="hint">使用するサービスのBase URLを設定してください。HTTPはlocalhostまたは127.0.0.1のみ利用できます。</div>
-  <label for="llmModel">モデル</label>
-  <input type="text" id="llmModel" placeholder="fugu-max">
-  <div class="hint">サービスで提供されているモデルIDを指定してください。</div>
-  <label for="llmApiKey">APIキー</label>
-  <input type="password" id="llmApiKey" autocomplete="off" placeholder="sk-…">
-  <div class="hint">APIキーは利用するサービスから発行してください。</div>
-  <div>
-    <button id="testChat">接続テスト</button>
-  </div>
-  <div id="statusChat"></div>
-
+  <nav class="settings-nav" aria-label="設定の種類">
+    <button type="button" id="navBasic" aria-pressed="true">基本</button>
+    <button type="button" id="navVotes" aria-pressed="false">投票データ</button>
+    <button type="button" id="navAdvanced" aria-pressed="false">AI連携（任意）</button>
+  </nav>
+  <section id="viewBasic">
+  <p>標準フィルターはインストール直後から使えます。追加ソフトやAPIキーは不要です。非表示の強さは商品一覧でいつでも調整できます。</p>
   <h2>商品名などのルール（R1〜R5）</h2>
   <div class="rules">
     <label><input type="checkbox" id="rule-r1"> <b>R1 連番シリーズ</b>：同一ショップの商品が一覧に4件以上あり、タイトルが番号以外同一</label>
@@ -116,34 +53,13 @@
     <label><input type="checkbox" id="rule-r5"> <b>R5 連投テンプレート</b>（要確認どまり）：同一ショップの3件以上が書式（前置き＋括弧書き）で完全一致</label>
     <label><input type="checkbox" id="rule-r7"> <b>似たタイトルの連投（試験）</b>：同じショップ内で3件以上の似たタイトルを要確認にする。既定はオフ。</label>
   </div>
-  <p class="hint">ルール優先モードの確定非表示は <b>R1、または R2〜R4 のうち2つ以上</b>。要確認は1つだけ当てはまるもの。非表示にしたものはページ右下のパネルに理由付きで残り、1件ずつ表示に戻せます。</p>
+  <p class="hint">ルール優先モードの確定非表示は <b>R1、または R2〜R4 のうち2つ以上</b>。要確認は1つだけ当てはまるもの。非表示にしたものは一覧下部の非表示一覧に理由付きで残り、1件ずつ表示に戻せます。</p>
 
   <h2>ショップの一覧占有フィルター（全モード共通）</h2>
   <label><input type="checkbox" id="rule-r6"> 同一ショップの商品が多数並ぶ場合に非表示（R6）</label>
   <label for="r6Threshold">直近60商品以内のしきい値</label>
   <input type="number" id="r6Threshold" min="2" max="30" step="1" value="8">
   <div class="hint">既定8件。検出したショップは同じ一覧中だけ非表示を維持し、ページ・検索条件の変更で解除します。商品の品質とは独立した一覧整理です。</div>
-
-  <h2>モデルの非表示条件</h2>
-  <label for="modelHidePolicy">一般モデルの判定</label>
-  <select id="modelHidePolicy">
-    <option value="review">非表示候補は要確認にする（既定）</option>
-    <option value="threshold">確信度のしきい値で自動非表示（試験・手動選択）</option>
-    <option value="legacy-chat">Chatの確信度なし判定も非表示（従来互換・手動選択）</option>
-  </select>
-  <label for="autoHideConfidence">試験用確信度：<span id="autoHideConfidenceVal">0.70</span></label>
-  <input type="range" id="autoHideConfidence" min="0.5" max="0.95" step="0.05" value="0.7">
-  <div class="hint">一般モデルの確信度は未較正です。しきい値を選んだ場合だけ適用し、不明・低確信度は要確認にします。個人Laya試験は別途0.70固定です。</div>
-
-  <h2>判定結果のキャッシュ期間</h2>
-  <label for="cacheTtlHours">キャッシュの有効期間</label>
-  <select id="cacheTtlHours">
-    <option value="6">6時間</option>
-    <option value="24">24時間（既定）</option>
-    <option value="72">3日間</option>
-    <option value="168">7日間</option>
-  </select>
-  <div class="hint">モデル判定の結果をこの期間だけ再利用します。</div>
 
   <h2>表示まわり</h2>
   <label for="borderlineBehavior">ルールの要確認の扱い（モデルの保留には適用しない）</label>
@@ -163,12 +79,12 @@
     <option value="compact">簡潔（非表示一覧はタイトルのみ）</option>
   </select>
 
-  <h2>手動非表示（ゴールドデータ）</h2>
-  <p class="hint">カードの「隠す」「このショップを隠す」と、折りたたみ行・パネルの「戻す」は、すべてローカルにゴールドラベルとして保存されます。外部送信されません。</p>
+  <h2>手動非表示の管理</h2>
+  <p class="hint">カードの「隠す」「このショップを隠す」と、折りたたみ行・パネルの「戻す」は、すべてローカルに手動操作の履歴として保存されます。外部送信されません。</p>
   <h3>ブロック中のショップ</h3>
   <div id="blockedShops"></div>
   <div class="hint">R6（連投）はページ単位の自動判定で、ショップのブロックリスト化はしません。こちらは利用者自身が選んだブロックリストです。削除すると、そのショップは次回から再び表示されます。1件だけ戻してもショップのブロックは解けません。</div>
-  <h3>ゴールドラベル</h3>
+  <h3>手動操作の履歴</h3>
   <div id="labelStats"></div>
   <div>
     <button id="exportLabels">ラベルをJSONで書き出す</button>
@@ -176,7 +92,9 @@
   </div>
   <div id="statusLabels"></div>
 
-  <h2>好みの投票データ（ミルシグ連携）</h2>
+  </section>
+  <section id="viewVotes" hidden>
+  <h2>投票データの管理</h2>
   <p class="hint">「見たい」「見たくない」「分かんない」の明示的な票だけを端末に保存します。ミルシグの preference-v1 JSON と相互に取り込めます。手動非表示・ショップブロックは学習票に変換しません。</p>
   <div id="preferenceStats"></div>
   <button id="exportPreferences">好みの投票JSONを書き出す</button>
@@ -185,13 +103,105 @@
   <div id="preferencePreview" role="status"></div>
   <button id="importPreferences" disabled>確認して好みの票を取り込む</button>
   <div id="statusPreferences" role="status"></div>
-  <p class="hint">同じ商品は新しい日時の票を保存し、同日時の食い違いは既存票を保持します。ここでは学習せず、拡張の「好みを反映」を押したときだけPC内の個人フィルター更新を依頼します。</p>
+  <p class="hint">同じ商品は新しい日時の票を保存し、同日時の食い違いは既存票を保持します。初版は投票の記録と入出力に対応します。投票は自動非表示判定に使われません。将来の個人フィルターに備え、JSONを保存できます。</p>
 
+  </section>
+  <section id="viewAdvanced" hidden>
+  <h2>AIを使って判定する（任意）</h2>
+  <p>標準フィルターだけなら設定不要です。AI連携は既存の判定サービスを利用するもので、投票の学習は行いません。</p>
+  <label class="inline"><input type="radio" name="mode" value="heuristic"> ルールのみ（無料・即時・オフライン）</label>
+  <label class="inline"><input type="radio" name="mode" value="hybrid"> ルール優先＋補助モデル（要確認のみをモデルに送信・既定）</label>
+  <label class="inline"><input type="radio" name="mode" value="model"> モデル優先・全件判定（表示候補の全件を設定したモデルに送信。内容ルールの強制非表示なし）</label>
+  <label class="inline"><input type="radio" name="mode" value="llm"> 従来互換・ルール優先＋全未確定判定（旧LLMモード）</label>
+  <p class="hint">ショップ非表示と個別の表示例外はどのモードでも有効です。既に非表示と決まったショップはモデル送信を省きます。</p>
+
+  <h2>利用する判定サービス</h2>
+  <p class="hint">外部モデルを使う場合は、接続するHTTPSホストだけをブラウザーで許可します。HTTPはこのPCのlocalhost・127.0.0.1のみ。ルールのみの場合は外部通信しません。</p>
+  <label class="inline"><input type="radio" name="backend" value="jev"> Jev（TypeSafeのオンライン判定サービス）</label>
+  <label class="inline"><input type="radio" name="backend" value="laya"> Laya（既に用意したPC内の判定モデル）</label>
+  <label class="inline"><input type="radio" name="backend" value="chat"> その他の対応API（上級者向け）</label>
+  <div class="hint">モデル連携は任意です。結果は推定であり、非表示が正しいことを保証するものではありません。</div>
+
+  <div class="hint" id="credentialStatus" role="status">認証情報を確認しています。</div>
+  <button type="button" id="credentialReset" hidden>認証情報の保存を初期化</button>
+  <p class="hint">モデル通信を有効にすると、表示中の商品のID・タイトル・ショップ・価格・カテゴリ・一覧内の集計情報を、設定した接続先に送信します。投票のJSONは送信しません。判定モデルは任意で、利用料金とキーの管理は利用者ご自身で行ってください。</p>
+  <section id="backendJev">
+  <h2>Jev（TypeSafe）</h2>
+  <label for="jevBaseUrl">Base URL</label>
+  <input type="text" id="jevBaseUrl" placeholder="https://api.typesafe.ai/v1">
+  <label for="jevModel">モデル</label>
+  <input type="text" id="jevModel" placeholder="jev-latest">
+  <label for="jevApiKey">APIキー</label>
+  <input type="password" id="jevApiKey" autocomplete="off" placeholder="TypeSafeのキー">
+  <div class="hint">キーは <code>console.typesafe.ai/keys</code> で発行できます。APIキーはこのPCのブラウザープロファイルに暗号化保存され、同期されません。端末・プロファイル自体が侵害された場合まで防ぐ方式ではありません。外部サービスの利用料金は各提供者の案内をご確認ください。</div>
+  <div>
+    <button id="testJev">Jev 接続テスト</button>
+  </div>
+  <div id="statusJev"></div>
+
+  </section>
+  <section id="backendLaya" hidden>
+  <h2>Laya（ローカル・実験的）</h2>
+  <div class="warnbox">任意のローカルモデル連携です。判定結果は推定であり、モデルは同梱されません。正確性を確認してから利用してください。</div>
+  <label for="layaBaseUrl">Base URL</label>
+  <input type="text" id="layaBaseUrl" placeholder="http://127.0.0.1:8000/v1">
+  <div class="hint">PC上で <code>laya-serve</code> を起動しておく必要があります（<code>LAYA_DEVICE=cpu LAYA_HOST=127.0.0.1 LAYA_PRELOAD=1 USE_TF=0</code>）。初回はモデルのダウンロード（約1.6GB・約6分）とサーバー起動に時間がかかります。</div>
+  <label for="layaModel">モデル</label>
+  <input type="text" id="layaModel" placeholder="laya-multilingual">
+  <div>
+    <button id="testLaya">Laya 接続テスト</button>
+  </div>
+  <div id="statusLaya"></div>
+
+
+  </section>
+  <section id="backendChat" hidden>
+  <h2>OpenAI互換API</h2>
+  <p class="hint">Chat Completions 形式（<code>POST {baseUrl}/chat/completions</code>）のエンドポイント。確信度を返さないため、自動非表示の確信度しきい値は適用されません。</p>
+  <label for="llmBaseUrl">Base URL</label>
+  <input type="text" id="llmBaseUrl" placeholder="https://api.sakana.ai/v1">
+  <div class="hint">使用するサービスのBase URLを設定してください。HTTPはlocalhostまたは127.0.0.1のみ利用できます。</div>
+  <label for="llmModel">モデル</label>
+  <input type="text" id="llmModel" placeholder="fugu-max">
+  <div class="hint">サービスで提供されているモデルIDを指定してください。</div>
+  <label for="llmApiKey">APIキー</label>
+  <input type="password" id="llmApiKey" autocomplete="off" placeholder="sk-…">
+  <div class="hint">APIキーは利用するサービスから発行してください。</div>
+  <div>
+    <button id="testChat">接続テスト</button>
+  </div>
+  <div id="statusChat"></div>
+
+  </section>
+  <h2>モデルの非表示条件</h2>
+  <label for="modelHidePolicy">一般モデルの判定</label>
+  <select id="modelHidePolicy">
+    <option value="review">非表示候補は要確認にする（既定）</option>
+    <option value="threshold">確信度のしきい値で自動非表示（試験・手動選択）</option>
+    <option value="legacy-chat">Chatの確信度なし判定も非表示（従来互換・手動選択）</option>
+  </select>
+  <label for="autoHideConfidence">試験用確信度：<span id="autoHideConfidenceVal">0.70</span></label>
+  <input type="range" id="autoHideConfidence" min="0.5" max="0.95" step="0.05" value="0.7">
+  <div class="hint">一般モデルの確信度は未較正です。しきい値を選んだ場合だけ適用し、不明・低確信度は要確認にします。</div>
+
+  <h2>判定結果のキャッシュ期間</h2>
+  <label for="cacheTtlHours">キャッシュの有効期間</label>
+  <select id="cacheTtlHours">
+    <option value="6">6時間</option>
+    <option value="24">24時間（既定）</option>
+    <option value="72">3日間</option>
+    <option value="168">7日間</option>
+  </select>
+  <div class="hint">モデル判定の結果をこの期間だけ再利用します。</div>
+
+  </section>
+  <div id="generalSave">
   <div>
     <button class="primary" id="save">保存する</button>
   </div>
   <div id="status"></div>
 
+  </div>
   <script src="endpoint-access.js"></script>
   <script src="judgment.js"></script>
   <script src="preference-io.js"></script>

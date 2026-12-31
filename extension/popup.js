@@ -26,15 +26,12 @@
     statsEl.innerHTML =
       "<b>" + stats.total + "</b> 件中 <b>" + stats.hidden + "</b> 件非表示・<b>" +
       stats.borderline + "</b> 件要確認<br>" +
-      "モード: " + (stats.modeLabel || stats.mode) + " ／ バックエンド: " + backendLabel +
+      (stats.modelConfigured && stats.mode !== "heuristic" ? "AI連携：" + backendLabel : "基本フィルター") +
       " ／ フィルター: " + (stats.enabled ? "ON" : "OFF");
-    noteEl.textContent = stats.mode === "heuristic" ? "ヒューリスティックのみ（モデル不使用）"
-      : stats.modelConfigured
-      ? "モデル連携：設定済み（" + backendLabel + "）"
-      : "モデル連携：未設定（設定ページで base URL・モデル・APIキーを入力）";
-    noteEl.className = "note" + (stats.mode === "heuristic" || stats.modelConfigured ? "" : " warn");
-    document.getElementById("rejudge").textContent =
-      stats.mode === "heuristic" ? "モデルで再判定する（モードがヒューリスティックのみです）" : "モデルで再判定する";
+    noteEl.textContent = stats.mode === "heuristic" || !stats.modelConfigured ? "追加設定なしで利用できます。AI連携は任意です。" : "AI連携：設定済み（" + backendLabel + "）";
+    noteEl.className = "note";
+    document.getElementById("rejudge").hidden = stats.mode === "heuristic" || !stats.modelConfigured;
+
   }
 
   sendToTab({ type: "getStats" }, render);

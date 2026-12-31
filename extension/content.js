@@ -49,8 +49,6 @@
   // for per-user tuning (Lv1-Lv3) and are never sent anywhere.
   var manualLabels = Object.create(null);
   var preferenceVotes = Object.create(null);
-  var preferenceMessage = "";
-  var preferenceBusy = false;
   // The user's explicit strength choice controls only local rule display and
   // independent shop occupancy. Existing model/individual choices are untouched.
   var FILTER_LEVELS={mild:{label:"控えめ",r6Threshold:8,borderlineBehavior:"badge"},
@@ -139,13 +137,12 @@
               // Ordinary rule-only and unauthenticated Laya can start without
               // any credential lookup. Content never receives plaintext keys.
               if(settings.mode==="heuristic"){modelConfigured=false;resolve();return;}
-              if(settings.backend==="laya"&&!BoothSlopJudgment.isPersonal(settings)&&settings.mode!=="personal"){
+              if(settings.backend==="laya"){
                 modelConfigured=Boolean(settings.layaBaseUrl&&settings.layaModel);resolve();return;
               }
               chrome.runtime.sendMessage({type:"credentialStatus"},function(c){
                 c=c||{error:true};credentialError=!!c.error;
-                if(settings.mode==="personal"||BoothSlopJudgment.isPersonal(settings))modelConfigured=BoothSlopJudgment.isPersonal(settings)&&!!c.personal;
-                else if(settings.backend==="jev")modelConfigured=Boolean(settings.jevBaseUrl&&settings.jevModel&&c.jev);
+                if(settings.backend==="jev")modelConfigured=Boolean(settings.jevBaseUrl&&settings.jevModel&&c.jev);
                 else if(settings.backend==="chat")modelConfigured=Boolean(settings.llmBaseUrl&&settings.llmModel&&c.chat);
                 else modelConfigured=false;
                 resolve();
@@ -239,24 +236,6 @@
     updateVoteButtons(item);
   }
   function removeVotes(item) { if (item.voteWrap) { item.voteWrap.remove(); item.voteWrap = null; } }
-  function pollPreference() {
-    chrome.runtime.sendMessage({ type: "preferenceStatus" }, function (r) {
-      if (!r || !r.ok) { preferenceBusy = false; preferenceMessage = r && r.error || "更新状況を取得できません"; renderPanel(); return; }
-      preferenceMessage = r.message || "好みの更新中";
-      preferenceBusy = r.state === "queued" || r.state === "training" || r.state === "evaluating";
-      renderPanel(); if (preferenceBusy) setTimeout(pollPreference, 2000);
-    });
-  }
-  function applyPreferences() {
-    if (preferenceBusy) return;
-    preferenceBusy = true; preferenceMessage = "個人フィルターの更新を依頼しています"; renderPanel();
-    chrome.runtime.sendMessage({ type: "applyPreferences" }, function (r) {
-      if (!r || !r.ok) { preferenceBusy = false; preferenceMessage = r && r.error || "更新できませんでした"; renderPanel(); return; }
-      preferenceBusy = r.state === "queued" || r.state === "training" || r.state === "evaluating";
-      preferenceMessage = r.message || "更新を受け付けました"; renderPanel(); if (preferenceBusy) setTimeout(pollPreference, 2000);
-    });
-  }
-
   function digitless(title) {
     return (title || "").replace(/\d+/g, "#");
   }
@@ -741,7 +720,7 @@
 
   function backendLabel() {
     if (settings.backend === "jev") return "Jev";
-    if (settings.backend === "laya") return BoothSlopJudgment.isPersonal(settings) ? "個人Laya" : "Laya（実験的）";
+    if (settings.backend === "laya") return "Laya（ローカル）";
     if (settings.backend === "chat") return "LLM";
     return "ヒューリスティック";
   }
@@ -829,7 +808,7 @@
       settings.mode, settings.backend, modelConfigured, credentialError, modelAuthorizationFailed, lastModelError,
       panelListOpen, settings.panelVerbosity, userShown.size,
       Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
-      Object.keys(preferenceVotes).length, preferenceMessage, preferenceBusy,
+      Object.keys(preferenceVotes).length,
       hiddenItems.map(function (item) {
         return item.data.id + "=" + (item.reasons || []).join("|") + "|" + (preferenceVotes[item.data.id] || {}).choice;
       }).join(","),
@@ -862,8 +841,8 @@
           .join("") +
         "</div>";
     }
-    var modeNote = settings.mode === "heuristic"
-      ? "（ヒューリスティック）"
+    var modeNote = settings.mode === "heuristic" || (!modelConfigured&&!credentialError&&!modelAuthorizationFailed)
+      ? "（基本フィルター）"
       : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelAuthorizationFailed ? "：認証エラー（ルール判定中）" : modelConfigured ? "" : credentialError ? "：認証情報を確認（ルール判定中）" : "：未設定（ルール判定中）") + "）";
     var blockedCount = Object.keys(blockedShopKeys).length;
     panel.innerHTML =
@@ -880,10 +859,7 @@
       "</div>" +
       strengthControls() +
       '<div class="booth-slop-sub">好みの投票 ' + Object.keys(preferenceVotes).length + '件 ' +
-      '<button class="booth-slop-btn" data-act="applyPreferences"' + (preferenceBusy ? ' disabled' : '') + '>好みを反映</button>' +
-      ' <button class="booth-slop-btn" data-act="openPersonalSetup">準備・使い方</button>' +
-      '<div>投票から自分好みの判定を作る機能です（PC用・試験）。</div>' +
-      (preferenceMessage ? '<div role="status">' + escAttr(preferenceMessage) + '</div>' : '') + '</div>' +
+      '<button type="button" class="booth-slop-btn" data-act="openVoteData">投票の保存・管理</button></div>' +
       (c.hidden
         ? '<button class="booth-slop-btn" data-act="list">' +
           (settings.hideStyle==="bottom"?"非表示一覧へ（"+c.hidden+"件）":panelListOpen ? "非表示を閉じる" : "非表示を見る（" + c.hidden + "件）") +
@@ -917,12 +893,8 @@
           if (item) vote(item, btn.getAttribute("data-choice"));
         } else if (act === "filterStrength") {
           chooseStrength(btn.getAttribute("data-level"));
-        } else if (act === "openPersonalSetup") {
-          chrome.runtime.sendMessage({type:"openPersonalSetup"},function(r){
-            if(!r||!r.ok){preferenceMessage="拡張機能の設定を開いてください。";renderPanel();}
-          });
-        } else if (act === "applyPreferences") {
-          applyPreferences();
+        } else if (act === "openVoteData") {
+          chrome.runtime.sendMessage({type:"openVoteData"},function(r){if(!r||!r.ok){lastModelError="拡張機能の設定から投票データを開いてください。";renderPanel();}});
         } else if (act === "blockShop") {
           var selectedShopCard = seen.get(btn.getAttribute("data-id"));
           if (selectedShopCard) blockShop(selectedShopCard.data);

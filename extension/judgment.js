@@ -6,11 +6,11 @@
     return settings.backend === "laya" && /^booth-personal-[a-f0-9]{12}$/.test(settings.layaModel || "");
   }
   function modeFor(settings) {
-    if (settings.mode === "llm" && isPersonal(settings)) return "personal";
-    return ["heuristic","hybrid","llm","model","personal"].indexOf(settings.mode) >= 0 ? settings.mode : "heuristic";
+    if (settings.mode === "personal" || isPersonal(settings)) return "heuristic";
+    return ["heuristic","hybrid","llm","model"].indexOf(settings.mode) >= 0 ? settings.mode : "heuristic";
   }
   function modeLabel(mode) {
-    return ({heuristic:"ルールのみ",hybrid:"ルール優先＋補助モデル",llm:"従来互換・ルール優先＋全未確定",model:"モデル優先・全件",personal:"個人Laya（試験）"})[mode] || "ルールのみ";
+    return ({heuristic:"ルールのみ",hybrid:"ルール優先＋補助モデル",llm:"従来互換・ルール優先＋全未確定",model:"モデル優先・全件",personal:"ルールのみ"})[mode] || "ルールのみ";
   }
   function result(verdict, source, reasons) {
     return {verdict:verdict,source:source,reasons:reasons || []};
@@ -29,7 +29,7 @@
     var rule = x.rule || {verdict:"show"};
     if (x.mode === "hybrid") return rule.verdict === "borderline";
     if (x.mode === "llm") return rule.verdict !== "hidden";
-    return x.mode === "model" || x.mode === "personal";
+    return x.mode === "model";
   }
   function ruleDisplay(x) {
     var r = x.rule || {verdict:"show"};
@@ -42,17 +42,17 @@
     if (m.verdict !== "hidden") return result("borderline","model",[m.reason || "モデル判定：要確認"]);
     var valid = typeof m.confidence === "number" && Number.isFinite(m.confidence) && m.confidence >= 0 && m.confidence <= 1;
     var threshold = Number.isFinite(x.autoHideConfidence) && x.autoHideConfidence >= 0.5 && x.autoHideConfidence <= 0.95 ? x.autoHideConfidence : 0.7;
-    var allow = x.mode === "personal" ? m.gated && valid && m.confidence >= 0.70
-      : x.modelHidePolicy === "threshold" ? m.gated && valid && m.confidence >= threshold
+    var allow = x.modelHidePolicy === "threshold" ? m.gated && valid && m.confidence >= threshold
       : x.modelHidePolicy === "legacy-chat" && m.gated === false;
     if (allow) return result("hidden","model",[m.reason || "モデル判定"]);
     return result("borderline","model",[(m.reason || "モデル判定") + "（自動非表示の条件を満たさないため要確認）"]);
   }
   function resolveDisplay(x) {
+    if(x.mode==="personal")x=Object.assign({},x,{mode:"heuristic",modelConfigured:false});
     var fixed = manualOrShop(x);
     if (fixed) return fixed;
     if (x.modelConfigured && eligibleByMode(x) && x.model) return modelDisplay(x);
-    return ruleDisplay(!x.modelConfigured && (x.mode==="model"||x.mode==="personal") ? Object.assign({},x,{mode:"heuristic"}) : x);
+    return ruleDisplay(!x.modelConfigured && x.mode==="model" ? Object.assign({},x,{mode:"heuristic"}) : x);
   }
   function shouldRequestModel(x) {
     return !manualOrShop(x) && !!x.modelConfigured && eligibleByMode(x) && !x.model && !x.modelPending;

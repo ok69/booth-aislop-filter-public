@@ -2,7 +2,7 @@
 const test=require("node:test"), A=require("node:assert/strict"), vm=require("node:vm"), fs=require("node:fs"), {webcrypto}=require("node:crypto");
 const code=fs.readFileSync(require("node:path").join(__dirname,"../extension/endpoint-access.js"),"utf8")+"\n"+fs.readFileSync(require("node:path").join(__dirname,"../extension/background.js"),"utf8");
 const item=(id,title="Test",extra={})=>({id:String(id),title,shop:"S",price:"100",category:"3D",pageShopCount:1,pageSameTitleCount:1,...extra});
-function harness(sync={backend:"laya",layaModel:"booth-personal-0123456789ab"},permission=true){
+function harness(sync={backend:"jev",jevModel:"fixture",jevBaseUrl:"https://fixture.invalid/v1"},permission=true){
  let listener, stored={},secret={preferenceToken:"synthetic-private-token",jevApiKey:"synthetic-jev",llmApiKey:"synthetic-chat"},calls=[],changes=[];
  let hold=null;
  const copy=v=>structuredClone(v);
@@ -15,12 +15,12 @@ function harness(sync={backend:"laya",layaModel:"booth-personal-0123456789ab"},p
  vm.runInNewContext(code,{BoothVault:{create:()=>({read:async()=>structuredClone(secret)})},URL,chrome,console,setTimeout,clearTimeout,Date,Promise,Map,Set,AbortController,TextEncoder,crypto:webcrypto,fetch});
  const send=m=>new Promise((resolve,reject)=>{if(!listener(m,{},resolve))reject(Error("No handler"))});
  async function wait(n){for(let i=0;i<100&&calls.length<n;i++)await new Promise(r=>setTimeout(r,2));A.equal(calls.length,n);}
- const result=(call,choices)=>call.answer({ok:true,verdicts:call.body.items.filter(i=>choices[i.id]).map(i=>({id:i.id,verdict:choices[i.id],confidence:.8,reason:"synthetic"}))});
- return {holdNextWrite:()=>new Promise(resolve=>{hold=resolve;}),send,judge:items=>send({type:"judgeModel",items}),calls,wait,result,stored,rawConfig:d=>Object.assign(sync,d),settings:d=>{const delta={};for(const[k,v]of Object.entries(d))delta[k]={oldValue:sync[k],newValue:v};Object.assign(sync,d);emit(delta,"sync");},auth:v=>{const old=secret.preferenceToken;secret.preferenceToken=v;emit({credentialStatusRevision:{oldValue:old,newValue:v}},"local");}};
+ const result=(call,choices)=>call.answer({answers:Object.fromEntries(Object.values(choices).map((verdict,i)=>["item_"+(i+1),{choice:verdict==="hidden"?"hide":verdict,confidence:.8}]))});
+ return {holdNextWrite:()=>new Promise(resolve=>{hold=resolve;}),send,judge:items=>send({type:"judgeModel",items}),calls,wait,result,stored,rawConfig:d=>Object.assign(sync,d),settings:d=>{const delta={};for(const[k,v]of Object.entries(d))delta[k]={oldValue:sync[k],newValue:v};Object.assign(sync,d);emit(delta,"sync");},auth:v=>{const old=secret.jevApiKey;secret.jevApiKey=v;emit({credentialStatusRevision:{oldValue:old,newValue:v}},"local");}};
 }
 test("concurrent disjoint results merge rather than replace",async()=>{const h=harness();const a=h.judge([item(101)]);await h.wait(1);const b=h.judge([item(102)]);await h.wait(2);h.result(h.calls[1],{"102":"show"});await b;h.result(h.calls[0],{"101":"hidden"});await a;A.equal(Object.keys(h.stored.verdictCache).length,2);A.equal((await h.judge([item(101)])).verdicts[0].verdict,"hidden");A.equal((await h.judge([item(102)])).verdicts[0].verdict,"show");A.equal(h.calls.length,2);});
 test("clear during inference cannot resurrect old results",async()=>{const h=harness();const a=h.judge([item(101)]);await h.wait(1);await h.send({type:"clearCache"});const b=h.judge([item(101,"New title")]);await h.wait(2);h.result(h.calls[1],{"101":"show"});await b;h.result(h.calls[0],{"101":"hidden"});const old=await a;A.equal(old.stale,true);A.equal(old.verdicts.length,0);const now=await h.judge([item(101,"New title")]);A.equal(now.verdicts[0].verdict,"show");A.equal(h.calls.length,2);});
-test("same ID changed exact item input and shared batch are misses",async()=>{const h=harness();let a=h.judge([item(1),item(2)]);await h.wait(1);h.result(h.calls[0],{"1":"hidden","2":"show"});await a;let b=h.judge([item(1),item(3)]);await h.wait(2);h.result(h.calls[1],{"1":"show","3":"show"});await b;let c=h.judge([item(1,"Test",{pageShopCount:2}),item(3)]);await h.wait(3);h.result(h.calls[2],{"1":"hidden","3":"show"});await c;A.equal(h.calls[1].body.items.length,2);A.equal(h.calls[2].body.items.length,2);A(!JSON.stringify(h.stored.verdictCache).includes("synthetic-private-token"));});
+test("same ID changed exact item input and shared batch are misses",async()=>{const h=harness();let a=h.judge([item(1),item(2)]);await h.wait(1);h.result(h.calls[0],{"1":"hidden","2":"show"});await a;let b=h.judge([item(1),item(3)]);await h.wait(2);h.result(h.calls[1],{"1":"show","3":"show"});await b;let c=h.judge([item(1,"Test",{pageShopCount:2}),item(3)]);await h.wait(3);h.result(h.calls[2],{"1":"hidden","3":"show"});await c;A.equal(Object.keys(h.calls[1].body.questions).length,2);A.equal(Object.keys(h.calls[2].body.questions).length,2);A(!JSON.stringify(h.stored.verdictCache).includes("synthetic-jev"));});
 test("auth change during inference invalidates the old generation",async()=>{const h=harness();const a=h.judge([item(9)]);await h.wait(1);h.auth("new-token");h.result(h.calls[0],{"9":"hidden"});const old=await a;A.equal(old.stale,true);A.equal(old.verdicts.length,0);const b=h.judge([item(9)]);await h.wait(2);h.result(h.calls[1],{"9":"show"});A.equal((await b).verdicts[0].verdict,"show");});
 
 test("concurrent identical batches share one inference and return one authoritative result",async()=>{
@@ -40,7 +40,7 @@ test("clear separates identical in-flight batches into independent generations",
  A.equal(before,1);A.equal(after,2);A.equal(old.stale,true);A.equal(result.stale,true);A.equal(newResult.verdicts[0].verdict,"show");
 });
 test("System One endpoint and exact page evidence are fingerprinted even without a change event",async()=>{const h=harness({backend:"jev",jevModel:"fixture",jevBaseUrl:"https://first.invalid/v1"});const a=h.judge([item(1)]);await h.wait(1);h.calls[0].answer({answers:{item_1:{choice:"hide",confidence:.8}}});await a;h.rawConfig({jevBaseUrl:"https://second.invalid/v1"});const b=h.judge([item(1)]);await h.wait(2);h.calls[1].answer({answers:{item_1:{choice:"show",confidence:.8}}});await b;const c=h.judge([item(1,"Test",{pageShopCount:8})]);await h.wait(3);h.calls[2].answer({answers:{item_1:{choice:"hide",confidence:.8}}});await c;A.equal(Object.keys(h.stored.verdictCache).length,3);A(!JSON.stringify(h.stored.verdictCache).includes("first.invalid"));A(!JSON.stringify(h.stored.verdictCache).includes("synthetic-jev"));});
-test("partial batch is re-evaluated intact",async()=>{const h=harness();const a=h.judge([item(11),item(12)]);await h.wait(1);h.result(h.calls[0],{"11":"show"});await a;const b=h.judge([item(11),item(12)]);await h.wait(2);A.equal(h.calls[1].body.items.length,2);h.result(h.calls[1],{"11":"show","12":"hidden"});A.equal((await b).verdicts.length,2);});
+test("partial chat batch is re-evaluated intact",async()=>{const h=harness({backend:"chat",llmModel:"fixture",llmBaseUrl:"https://chat.invalid/v1"});const answer=(c,rows)=>c.answer({choices:[{message:{content:JSON.stringify(rows)}}]});const a=h.judge([item(11),item(12)]);await h.wait(1);answer(h.calls[0],[{id:"11",verdict:"show"}]);await a;const b=h.judge([item(11),item(12)]);await h.wait(2);A.equal(JSON.parse(h.calls[1].body.messages[1].content).length,2);answer(h.calls[1],[{id:"11",verdict:"show"},{id:"12",verdict:"hide"}]);A.equal((await b).verdicts.length,2);});
 
 test("System One shop names are data, not inherited object keys",()=>{const B=require("../extension/background.js");const a=B.buildSystemOneBody([{id:"1",title:"item",shop:"__proto__",price:"1",category:"3D"},{id:"2",title:"item",shop:"constructor",price:"1",category:"3D"}],"test",0);A(a.state.includes("1件"));A.equal(Object.prototype.item,undefined);});
 
@@ -57,7 +57,7 @@ test("OFF fence abandons pending same-input flight but preserves completed cache
  A.equal((await h.judge([item(5)])).verdicts[0].verdict,"show");A.equal(h.calls.length,3);
 });
 test("external enabled transitions invalidate old in-flight work without clearing completed cache",async()=>{
- const h=harness({backend:"laya",layaModel:"booth-personal-0123456789ab",enabled:true});
+ const h=harness({backend:"jev",jevModel:"fixture",jevBaseUrl:"https://fixture.invalid/v1",enabled:true});
  const old=h.judge([item(8)]);await h.wait(1);h.settings({enabled:false});
  h.settings({enabled:true});const recent=h.judge([item(8)]);
  await new Promise(r=>setTimeout(r,80));const count=h.calls.length;
