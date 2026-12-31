@@ -298,7 +298,7 @@
     Object.values(votes||{}).forEach(function(v){
       if(v&&v.source==="explicit-preference"&&Object.prototype.hasOwnProperty.call(counts,v.choice))counts[v.choice]++;
     });
-    document.getElementById("preferenceStats").textContent="明示投票 "+(counts.show+counts.hidden+counts.borderline)+"件（★★★ "+counts.show+"・★★ "+counts.borderline+"・★ "+counts.hidden+"）";
+    document.getElementById("preferenceStats").textContent="明示投票 "+(counts.show+counts.hidden)+"件（あり "+counts.show+"・なし "+counts.hidden+"）"+(counts.borderline?"／旧迷う "+counts.borderline+"件（無投票扱い）":"");
   }
   document.getElementById("exportPreferences").addEventListener("click",function(){
     chrome.storage.local.get({preferenceVotes:{}},function(l){
@@ -339,6 +339,46 @@
       if(gen===fileGeneration){selectedPreferenceFile=null;preferenceFileEl.value="";preferencePreviewEl.textContent="";}
       importPreferencesBtn.disabled=!selectedPreferenceFile;
       showStatus(preferenceStatusEl,"新規・更新 "+resp.changed+"件、既存維持 "+resp.unchanged+"件、同日時の食い違い "+resp.conflicts+"件。学習はまだ実行していません。",true);
+      loadManualData();
+    });
+  });
+
+  var blockFileEl=document.getElementById("importBlocklistFile");
+  var blockPreview=document.getElementById("blocklistPreview"),blockStatus=document.getElementById("statusBlocklist");
+  var blockImport=document.getElementById("importBlocklist"),blockDoc=null,blockGeneration=0,blockBusy=false;
+  document.getElementById("exportBlocklist").addEventListener("click",function(){
+    chrome.storage.local.get({blockedShopKeys:{}},function(l){
+      try{
+        var doc=BoothPreferenceIO.exportBlocklist(l.blockedShopKeys);
+        var url=URL.createObjectURL(new Blob([JSON.stringify(doc)],{type:"application/json"})),a=document.createElement("a");
+        a.href=url;a.download="mirusig-blocklist-v1.json";a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);
+        showStatus(blockStatus,"非表示ショップ "+doc.blockedShopKeys.length+"件を書き出しました。",true);
+      }catch{showStatus(blockStatus,"ショップ一覧を書き出せません。",false);}
+    });
+  });
+  blockFileEl.addEventListener("change",async function(){
+    var gen=++blockGeneration;
+    blockDoc=null;blockImport.disabled=true;blockPreview.textContent="";
+    try{
+      var f=blockFileEl.files[0];if(!f)return;
+      if(f.size>BoothPreferenceIO.MAX_FILE_BYTES)throw Error("size");
+      var doc=JSON.parse(await f.text()),result=BoothPreferenceIO.normalizeBlocklist(doc);
+      if(gen!==blockGeneration)return;
+      blockDoc=doc;
+      blockPreview.textContent="取り込み候補 "+result.entries.length+"件（重複 "+result.duplicates+"件、旧表示名 "+result.legacyIgnored+"件は無視）。既存の設定は維持します。";
+      blockImport.disabled=blockBusy;
+    }catch{if(gen===blockGeneration)showStatus(blockStatus,"対応するショップ一覧JSONを選んでください。形式・件数を確認してください。",false);}
+  });
+  blockImport.addEventListener("click",function(){
+    if(blockBusy||!blockDoc)return;
+    var gen=blockGeneration,doc=blockDoc;
+    blockBusy=true;blockImport.disabled=true;
+    chrome.runtime.sendMessage({type:"manualAction",action:"importBlocklist",document:doc},function(resp){
+      blockBusy=false;
+      if(!resp||!resp.ok){showStatus(blockStatus,"取り込みに失敗しました。設定を変更できませんでした。",false);blockImport.disabled=!blockDoc;return;}
+      if(gen===blockGeneration){blockDoc=null;blockFileEl.value="";blockPreview.textContent="";}
+      blockImport.disabled=!blockDoc;
+      showStatus(blockStatus,"新規 "+resp.added+"件、既存維持 "+resp.existing+"件。",true);
       loadManualData();
     });
   });

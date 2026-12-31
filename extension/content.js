@@ -196,9 +196,11 @@
     });
   }
 
-  var PREFERENCE_CHOICES = [["show", "★★★", "見たい"], ["borderline", "★★", "迷う"], ["hidden", "★", "見たくない"]];
+  var PREFERENCE_CHOICES = [["show", "あり", "あり"], ["hidden", "なし", "なし"]];
   function vote(item, choice) {
-    sendManual({ action: "vote", choice: choice, item: item.data });
+    var selected=preferenceVotes[item.data.id];
+    if(selected&&selected.choice===choice)sendManual({action:"clearVote",id:item.data.id});
+    else sendManual({ action: "vote", choice: choice, item: item.data });
   }
   function updateVoteButtons(item) {
     var selected = preferenceVotes[item.data.id];
@@ -214,7 +216,7 @@
     wrap.className = "booth-slop-preference";
     wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", "この商品への好み");
     PREFERENCE_CHOICES.forEach(function (pair) {
-      var b = document.createElement("button"); b.type = "button"; b.textContent = pair[1]; b.setAttribute("aria-label", pair[2]); b.title = pair[2];
+      var b = document.createElement("button"); b.type = "button"; b.textContent = pair[1]; b.setAttribute("aria-label", pair[2]); b.title = pair[2]+"（再クリックで取り消し）";
       b.className = "booth-slop-vote"; b.setAttribute("data-choice", pair[0]);
       b.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); vote(item, pair[0]); });
       wrap.appendChild(b);
@@ -808,7 +810,7 @@
       settings.mode, settings.backend, modelConfigured, credentialError, modelAuthorizationFailed, lastModelError,
       panelListOpen, settings.panelVerbosity, userShown.size,
       Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
-      Object.keys(preferenceVotes).length,
+      Object.values(preferenceVotes).filter(function(v){return v&&(v.choice==="show"||v.choice==="hidden");}).length,
       hiddenItems.map(function (item) {
         return item.data.id + "=" + (item.reasons || []).join("|") + "|" + (preferenceVotes[item.data.id] || {}).choice;
       }).join(","),
@@ -833,7 +835,7 @@
               '<button class="booth-slop-btn" data-act="unhide" data-id="' + item.data.id + '">表示する</button>' +
               (item.data.shopKey ? ' <button class="booth-slop-btn" data-act="blockShop" data-id="' + escAttr(item.data.id) + '">このショップを隠す</button>' : '') +
               '<div class="booth-slop-preference" role="group" aria-label="この商品への好み">' + PREFERENCE_CHOICES.map(function (pair) {
-                return '<button class="booth-slop-vote" data-act="vote" data-id="' + escAttr(item.data.id) + '" data-choice="' + pair[0] + '" aria-label="' + escAttr(pair[2]) + '" title="' + escAttr(pair[2]) + '" aria-pressed="' + String((preferenceVotes[item.data.id] || {}).choice === pair[0]) + '">' + pair[1] + '</button>';
+                return '<button class="booth-slop-vote" data-act="vote" data-id="' + escAttr(item.data.id) + '" data-choice="' + pair[0] + '" aria-label="' + escAttr(pair[2]) + '" title="' + escAttr(pair[2]+"（再クリックで取り消し）") + '" aria-pressed="' + String((preferenceVotes[item.data.id] || {}).choice === pair[0]) + '">' + pair[1] + '</button>';
               }).join("") + '</div>' +
               "</div>"
             );
@@ -858,7 +860,7 @@
         : "") +
       "</div>" +
       strengthControls() +
-      '<div class="booth-slop-sub">好みの投票 ' + Object.keys(preferenceVotes).length + '件 ' +
+      '<div class="booth-slop-sub">好みの投票 ' + Object.values(preferenceVotes).filter(function(v){return v&&(v.choice==="show"||v.choice==="hidden");}).length + '件 ' +
       '<button type="button" class="booth-slop-btn" data-act="openVoteData">投票の保存・管理</button></div>' +
       (c.hidden
         ? '<button class="booth-slop-btn" data-act="list">' +

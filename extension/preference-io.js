@@ -64,6 +64,31 @@
     if(votes.length>MAX_ROWS)throw new Error("Too many votes for one file");
     return {version:"preference-v1",generated_at:new Date(now).toISOString(),votes:votes};
   }
-  root.BoothPreferenceIO={MAX_FILE_BYTES:MAX_FILE_BYTES,normalizeFile:normalizeFile,merge:merge,exportFile:exportFile};
+  // Local shop-list exchange is additive and independent of votes and labels.
+  function normalizeBlocklist(doc,now){
+    now=typeof now==="number"?now:Date.now();
+    if(!doc||!["mirusig-blocklist-v1","0.3.0"].includes(doc.version)||!Array.isArray(doc.blockedShopKeys)||doc.blockedShopKeys.length>10000)
+      throw new Error("Invalid shop-list file");
+    if(new TextEncoder().encode(JSON.stringify(doc)).length>MAX_FILE_BYTES)throw new Error("Shop-list file too large");
+    if(doc.blockedShops!=null&&(!Array.isArray(doc.blockedShops)||doc.blockedShops.some(x=>typeof x!=="string")))throw new Error("Invalid legacy shop list");
+    var entries=new Map(),duplicates=0;
+    doc.blockedShopKeys.forEach(function(row){
+      if(!row||typeof row.key!=="string"||!/^(?!www\.)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.booth\.pm$/.test(row.key)||
+         typeof row.name!=="string"||!row.name.trim()||row.name.length>300||!Number.isSafeInteger(row.ts)||row.ts<0||row.ts>now+300000)
+        throw new Error("Invalid shop entry");
+      var item={key:row.key,name:row.name,ts:row.ts},old=entries.get(item.key);
+      if(old){if(!same(old,item))throw new Error("Conflicting shop entries");duplicates++;}
+      else entries.set(item.key,item);
+    });
+    return {entries:Array.from(entries.values()),duplicates:duplicates,legacyIgnored:(doc.blockedShops||[]).length};
+  }
+  function exportBlocklist(blocked,now){
+    now=typeof now==="number"?now:Date.now();
+    var entries=Object.keys(blocked||{}).sort().map(function(key){var row=blocked[key]||{};return {key:key,name:row.name||key,ts:row.ts};});
+    var doc={version:"mirusig-blocklist-v1",generated_at:new Date(now).toISOString(),blockedShopKeys:entries};
+    normalizeBlocklist(doc,now);
+    return doc;
+  }
+  root.BoothPreferenceIO={MAX_FILE_BYTES:MAX_FILE_BYTES,normalizeFile:normalizeFile,merge:merge,exportFile:exportFile,normalizeBlocklist:normalizeBlocklist,exportBlocklist:exportBlocklist};
   if(typeof module!=="undefined"&&module.exports)module.exports=root.BoothPreferenceIO;
 })(typeof globalThis!=="undefined"?globalThis:this);

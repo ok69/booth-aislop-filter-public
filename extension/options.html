@@ -83,6 +83,13 @@
   <p class="hint">カードの「隠す」「このショップを隠す」と、折りたたみ行・パネルの「戻す」は、すべてローカルに手動操作の履歴として保存されます。外部送信されません。</p>
   <h3>ブロック中のショップ</h3>
   <div id="blockedShops"></div>
+  <div><button type="button" id="exportBlocklist">非表示ショップ一覧をJSONで書き出す</button></div>
+  <label for="importBlocklistFile">非表示ショップ一覧のJSON</label>
+  <input type="file" id="importBlocklistFile" accept=".json,application/json">
+  <div id="blocklistPreview" role="status"></div>
+  <button type="button" id="importBlocklist" disabled>確認してショップを追加</button>
+  <div id="statusBlocklist" role="status"></div>
+  <div class="hint">同じショップは現在の設定を優先し、追加だけ行います。新規追加ショップの個別復元は解除されます。BOOTH公式の非表示設定には書き込みません。</div>
   <div class="hint">R6（連投）はページ単位の自動判定で、ショップのブロックリスト化はしません。こちらは利用者自身が選んだブロックリストです。削除すると、そのショップは次回から再び表示されます。1件だけ戻してもショップのブロックは解けません。</div>
   <h3>手動操作の履歴</h3>
   <div id="labelStats"></div>
@@ -95,7 +102,7 @@
   </section>
   <section id="viewVotes" hidden>
   <h2>投票データの管理</h2>
-  <p class="hint">「★★★ 見たい」「★★ 迷う」「★ 見たくない」の明示的な票だけを端末に保存します。ミルシグの preference-v1 JSON と相互に取り込めます。手動非表示・ショップブロックは学習票に変換しません。星は商品の品質ではなく、自分の第一印象を表します。</p>
+  <p class="hint">「あり」「なし」の明示投票だけを端末に保存します。分からない商品は無投票、選んだボタンをもう一度押すと取り消せます。旧3択の「迷う」は元の記録を保ち、無投票として扱います。preference-v1 JSON と相互に取り込めます。手動非表示・ショップブロックは学習票に変換しません。商品の品質ではなく、自分の第一印象を表します。</p>
   <div id="preferenceStats"></div>
   <button id="exportPreferences">好みの投票JSONを書き出す</button>
   <label for="importPreferencesFile">ミルシグなどの投票JSON</label>

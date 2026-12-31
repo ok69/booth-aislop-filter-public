@@ -160,13 +160,26 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
               delete shopKeys[msg.shopKey];
             } else if (msg.action === "unblock" && typeof msg.shop === "string") {
               delete shops[msg.shop]; // legacy entry removal; never promotes a name
-            } else if (msg.action === "vote" && msg.item && validId(msg.item.id) && ["show", "hidden", "borderline"].indexOf(msg.choice) !== -1) {
+            } else if (msg.action === "vote" && msg.item && validId(msg.item.id) && ["show", "hidden"].indexOf(msg.choice) !== -1) {
               var item = msg.item;
               var snapshot = { id: item.id };
               ["title", "shop", "shopKey", "price", "category"].forEach(function (key) { snapshot[key] = String(item[key] || "").slice(0, 1000); });
               ["pageShopCount", "pageSameTitleCount"].forEach(function (key) { snapshot[key] = Number.isFinite(item[key]) ? item[key] : null; });
               if (!snapshot.title || !snapshot.shop) return reject(new Error("Incomplete item"));
               votes[item.id] = { choice: msg.choice, item: snapshot, ts: ts, source: "explicit-preference" };
+            } else if (msg.action === "clearVote" && validId(msg.id)) {
+              delete votes[msg.id];
+            } else if (msg.action === "importBlocklist") {
+              var importedList=BoothPreferenceIO.normalizeBlocklist(msg.document,ts),added=0,existing=0;
+              importedList.entries.forEach(function(entry){
+                if(Object.hasOwn(shopKeys,entry.key)){existing++;return;}
+                shopKeys[entry.key]={name:entry.name,ts:ts};added++;
+                Object.keys(overrides).forEach(function(id){
+                  var o=overrides[id];
+                  if(o.kind==="manual-show"&&o.shopKey===entry.key)delete overrides[id];
+                });
+              });
+              outcome={ok:true,added:added,existing:existing,duplicates:importedList.duplicates,legacyIgnored:importedList.legacyIgnored};
             } else if (msg.action === "importPreferences") {
               // Same manualQueue as direct vote. Validate the entire file first.
               var imported=BoothPreferenceIO.normalizeFile(msg.document,ts);

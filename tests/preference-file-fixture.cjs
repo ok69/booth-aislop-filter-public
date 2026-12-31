@@ -2,9 +2,9 @@
 module.exports=function(html){
  const setup=`<script>
 window.chrome=window.chrome||{};chrome.permissions={request:(p,cb)=>cb(true),contains:(p,cb)=>cb(true)};
-const votes={},messages=[], downloads=[];
-chrome.storage={onChanged:{addListener(){}},sync:{get:(d,cb)=>cb(d),set:(v,cb)=>cb?.()},local:{get:(d,cb)=>cb({...d,preferenceVotes:structuredClone(votes)}),set:(v,cb)=>cb?.()}};
-chrome.runtime={sendMessage:(m,cb)=>{if(m.type==="credentialEditor"){cb({ok:true,credentials:{}});return;}messages.push(m); if(m.type!=="manualAction"||m.action!=="importPreferences"){cb({ok:false});return;}const normalized=BoothPreferenceIO.normalizeFile(m.document),res=BoothPreferenceIO.merge(votes,normalized);Object.assign(votes,res.votes);cb({ok:true,changed:res.changed,unchanged:res.unchanged,conflicts:res.conflicts,duplicates:res.duplicates});}};
+const votes={},blocks={},messages=[], downloads=[];
+chrome.storage={onChanged:{addListener(){}},sync:{get:(d,cb)=>cb(d),set:(v,cb)=>cb?.()},local:{get:(d,cb)=>cb({...d,preferenceVotes:structuredClone(votes),blockedShopKeys:structuredClone(blocks)}),set:(v,cb)=>cb?.()}};
+chrome.runtime={sendMessage:(m,cb)=>{if(m.type==="credentialEditor"){cb({ok:true,credentials:{}});return;}messages.push(m); if(m.type==="manualAction"&&m.action==="importBlocklist"){const list=BoothPreferenceIO.normalizeBlocklist(m.document);let added=0,existing=0;list.entries.forEach(x=>{if(blocks[x.key])existing++;else{blocks[x.key]={name:x.name,ts:x.ts};added++;}});cb({ok:true,added,existing});return;} if(m.type!=="manualAction"||m.action!=="importPreferences"){cb({ok:false});return;}const normalized=BoothPreferenceIO.normalizeFile(m.document),res=BoothPreferenceIO.merge(votes,normalized);Object.assign(votes,res.votes);cb({ok:true,changed:res.changed,unchanged:res.unchanged,conflicts:res.conflicts,duplicates:res.duplicates});}};
 const original=URL.createObjectURL;URL.createObjectURL=(blob)=>{downloads.push(blob);return original(blob);};const clickOriginal=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(!this.download)return clickOriginal.call(this);};
 </script>`;
 const checks=`<pre id="test-result">pending</pre><script>
@@ -21,6 +21,12 @@ function file(doc){const d=new DataTransfer();d.items.add(new File([JSON.stringi
  el("exportPreferences").click();await pause();const doc=JSON.parse(await downloads[0].text());check("export matches preference-v1",doc.version==="preference-v1"&&doc.votes.length===1&&doc.votes[0].source==="explicit-preference",doc.version);
  file({version:"preference-v1",votes:[{...v,source:"shop-block"}]});await pause();
  check("invalid source blocks confirm",el("importPreferences").disabled&&messages.length===1,messages.length);
+ const bf={version:"mirusig-blocklist-v1",blockedShopKeys:[{key:"demo.booth.pm",name:"Demo",ts:1}]};
+ function blockFile(doc){const d=new DataTransfer();d.items.add(new File([JSON.stringify(doc)],"mirusig-blocklist-v1.json",{type:"application/json"}));el("importBlocklistFile").files=d.files;el("importBlocklistFile").dispatchEvent(new Event("change"));}
+ blockFile(bf);await pause();check("blocklist preview waits for confirmation",el("blocklistPreview").textContent.includes("1")&&messages.length===1&&!el("importBlocklist").disabled,messages.length);
+ el("importBlocklist").click();await pause();check("blocklist confirmed only local import",messages[1].action==="importBlocklist"&&blocks["demo.booth.pm"].name==="Demo",messages.map(x=>x.action));
+ el("exportBlocklist").click();await pause();const list=JSON.parse(await downloads[1].text());check("dedicated export contains no preference votes",list.version==="mirusig-blocklist-v1"&&list.blockedShopKeys.length===1&&!list.votes,list.version);
+ blockFile({version:"mirusig-blocklist-v1",blockedShopKeys:[{key:"evil.example",name:"bad",ts:1}]});await pause();check("invalid blocklist not confirmable",el("importBlocklist").disabled&&messages.length===2,messages.length);
  document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});
 })().catch(e=>{check("fixture exception",false,e.message);document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});});
 </script>`;
