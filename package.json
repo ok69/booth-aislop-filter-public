@@ -1,6 +1,1 @@
-{
-  "name":"booth-aislop-filter",
-  "version":"0.2.2",
-  "private":true,
-  "scripts":{"test":"node tests/test-rules.cjs","test:browser":"node tests/run-browser-tests.cjs"}
-}
+{"name":"booth-aislop-filter","version":"0.3.0","private":true,"scripts":{"test":"node tests/test-rules.cjs && node --test tests/test-manual-state.cjs tests/test-preferences.cjs tests/test-rule-similarity.cjs tests/test-judgment.cjs tests/test-shop-policy.cjs tests/test-cache.cjs tests/test-endpoint-permissions.cjs","test:browser":"node tests/run-browser-tests.cjs"}}

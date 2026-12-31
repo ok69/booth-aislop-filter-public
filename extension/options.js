@@ -1,8 +1,11 @@
-// BOOTH AISLOPフィルター — options page (v0.2.1)
+// BOOTH AISLOPフィルター — options page (v0.3.0)
 (function () {
   "use strict";
 
   var statusEl = document.getElementById("status");
+  var blockedShopsEl = document.getElementById("blockedShops");
+  var labelStatsEl = document.getElementById("labelStats");
+  var statusLabelsEl = document.getElementById("statusLabels");
 
   function showStatus(el, text, ok) {
     el.textContent = text;
@@ -26,12 +29,12 @@
         jevBaseUrl: "https://api.typesafe.ai/v1", jevModel: "jev-latest",
         layaBaseUrl: "http://127.0.0.1:8000/v1", layaModel: "laya-multilingual",
         llmBaseUrl: "https://api.sakana.ai/v1", llmModel: "fugu-max",
-        rules: { r1: true, r2: true, r3: true, r4: true, r5: true, r6: true },
-        r6Threshold: 8, autoHideConfidence: 0.7, cacheTtlHours: 24,
-        borderlineBehavior: "badge", hideStyle: "collapse", panelVerbosity: "full",
+        rules: { r1: true, r2: true, r3: true, r4: true, r5: true, r6: true, r7: false },
+        r6Threshold: 8, autoHideConfidence: 0.7, modelHidePolicy: "review", cacheTtlHours: 24,
+        borderlineBehavior: "badge", hideStyle: "bottom", panelVerbosity: "full",
       },
       function (s) {
-        setRadio("mode", s.mode || "hybrid");
+        setRadio("mode", BoothSlopJudgment.modeFor(s));
         setRadio("backend", s.backend || "jev");
         document.getElementById("jevBaseUrl").value = s.jevBaseUrl || "";
         document.getElementById("jevModel").value = s.jevModel || "";
@@ -40,23 +43,25 @@
         document.getElementById("llmBaseUrl").value = s.llmBaseUrl || "";
         document.getElementById("llmModel").value = s.llmModel || "";
         var rules = s.rules || {};
-        ["r1", "r2", "r3", "r4", "r5", "r6"].forEach(function (k) {
-          document.getElementById("rule-" + k).checked = rules[k] !== false;
+        ["r1", "r2", "r3", "r4", "r5", "r6", "r7"].forEach(function (k) {
+          document.getElementById("rule-" + k).checked = k === "r7" ? rules[k] === true : rules[k] !== false;
         });
         document.getElementById("r6Threshold").value = s.r6Threshold || 8;
+        document.getElementById("modelHidePolicy").value = ["review","threshold","legacy-chat"].includes(s.modelHidePolicy) ? s.modelHidePolicy : "review";
         var conf = typeof s.autoHideConfidence === "number" ? s.autoHideConfidence : 0.7;
         document.getElementById("autoHideConfidence").value = conf;
         document.getElementById("autoHideConfidenceVal").textContent = conf.toFixed(2);
         document.getElementById("cacheTtlHours").value =
           String(typeof s.cacheTtlHours === "number" ? s.cacheTtlHours : 24);
         document.getElementById("borderlineBehavior").value = s.borderlineBehavior || "badge";
-        document.getElementById("hideStyle").value = s.hideStyle || "collapse";
+        document.getElementById("hideStyle").value = s.hideStyle || "bottom";
         document.getElementById("panelVerbosity").value = s.panelVerbosity || "full";
       }
     );
-    chrome.storage.local.get({ jevApiKey: "", llmApiKey: "" }, function (l) {
+    chrome.storage.local.get({ jevApiKey: "", llmApiKey: "", preferenceToken: "" }, function (l) {
       document.getElementById("jevApiKey").value = l.jevApiKey || "";
       document.getElementById("llmApiKey").value = l.llmApiKey || "";
+      document.getElementById("preferenceToken").value = l.preferenceToken || "";
     });
   }
 
@@ -66,8 +71,12 @@
   });
 
   document.getElementById("save").addEventListener("click", function () {
+    if (radioVal("mode") === "personal" && (!BoothSlopJudgment.isPersonal({backend:radioVal("backend"),layaModel:document.getElementById("layaModel").value.trim()}) || !document.getElementById("preferenceToken").value.trim())) {
+      showStatus(statusEl, "個人Layaは、好みを反映して作成したローカルモデルと接続キーが必要です。", false);
+      return;
+    }
     var rules = {};
-    ["r1", "r2", "r3", "r4", "r5", "r6"].forEach(function (k) {
+    ["r1", "r2", "r3", "r4", "r5", "r6", "r7"].forEach(function (k) {
       rules[k] = document.getElementById("rule-" + k).checked;
     });
     var r6t = parseInt(document.getElementById("r6Threshold").value, 10);
@@ -78,7 +87,7 @@
     if (conf > 0.95) conf = 0.95;
     var ttl = parseInt(document.getElementById("cacheTtlHours").value, 10);
     if ([6, 24, 72, 168].indexOf(ttl) === -1) ttl = 24;
-    chrome.storage.sync.set(
+    function persist(){chrome.storage.sync.set(
       {
         mode: radioVal("mode"),
         backend: radioVal("backend"),
@@ -91,6 +100,7 @@
         rules: rules,
         r6Threshold: r6t,
         autoHideConfidence: conf,
+        modelHidePolicy: document.getElementById("modelHidePolicy").value,
         cacheTtlHours: ttl,
         borderlineBehavior: document.getElementById("borderlineBehavior").value,
         hideStyle: document.getElementById("hideStyle").value,
@@ -101,13 +111,25 @@
           {
             jevApiKey: document.getElementById("jevApiKey").value.trim(),
             llmApiKey: document.getElementById("llmApiKey").value.trim(),
+            preferenceToken: document.getElementById("preferenceToken").value.trim(),
           },
           function () {
             showStatus(statusEl, "保存しました。BOOTHのページをリロードすると反映されます。", true);
           }
         );
       }
-    );
+    );}
+    var mode=radioVal("mode"),backend=radioVal("backend");
+    if(mode==="heuristic"||mode==="personal"){persist();return;}
+    var kind=backend==="chat"?"llm":backend;
+    var base=document.getElementById(kind+"BaseUrl").value.trim();
+    var model=document.getElementById(kind+"Model").value.trim();
+    var key=kind==="laya"?"local":document.getElementById(kind+"ApiKey").value.trim();
+    if(!base||!model||!key){persist();return;}
+    BoothEndpointAccess.requestFor(base,chrome,function(ok){
+      if(ok)persist();
+      else showStatus(statusEl,"接続先の許可が必要です。HTTPSまたはローカルHTTPを指定するか、ルールのみを選んでください。",false);
+    });
   });
 
   function testSystemOne(kind) {
@@ -125,6 +147,8 @@
       showStatus(statusTarget, "APIキーを入力してください。", false);
       return;
     }
+    BoothEndpointAccess.requestFor(baseUrl,chrome,function(allowed){
+    if(!allowed){showStatus(statusTarget,"接続先が許可されていません。",false);return;}
     showStatus(statusTarget, "接続テスト中…（1問だけ判定を投げます）", true);
     chrome.runtime.sendMessage(
       { type: "testSystemOne", baseUrl: baseUrl, apiKey: apiKey, model: model },
@@ -144,6 +168,7 @@
         }
       }
     );
+    });
   }
 
   document.getElementById("testJev").addEventListener("click", function () {
@@ -162,6 +187,8 @@
       showStatus(statusTarget, "Base URL と APIキーを入力してください。", false);
       return;
     }
+    BoothEndpointAccess.requestFor(baseUrl,chrome,function(allowed){
+    if(!allowed){showStatus(statusTarget,"接続先が許可されていません。",false);return;}
     showStatus(statusTarget, "接続テスト中…", true);
     chrome.runtime.sendMessage(
       { type: "testChat", baseUrl: baseUrl, apiKey: apiKey },
@@ -181,7 +208,161 @@
         }
       }
     );
+    });
   });
 
+  // v0.3.0 manual hide: blocked shops + gold labels (local only).
+  // The blocked-shops list is rendered from storage; each row's 削除
+  // button unblocks that shop. Labels are the per-item gold data
+  // (manual / manual-restore / shop-block); export downloads them as
+  // JSON, clear deletes them (after a confirm).
+  function escHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function renderBlockedShops(blockedKeys, legacy) {
+    var keys=Object.keys(blockedKeys || {}).sort(), names=Object.keys(legacy || {}).sort();
+    if (!keys.length && !names.length) {blockedShopsEl.textContent="ブロック中のショップはありません。";return;}
+    var active=keys.map(function(key){
+      return '<div class="blocked-row"><span>'+escHtml((blockedKeys[key]||{}).name||key)+' ('+escHtml(key)+')</span> <button data-key="'+escHtml(key)+'" data-act="unblock">削除</button></div>';
+    });
+    var inactive=names.map(function(name){
+      return '<div class="blocked-row"><span>'+escHtml(name)+'（旧表示名・未適用）</span> <button data-shop="'+escHtml(name)+'" data-act="unblock">削除</button></div>';
+    });
+    blockedShopsEl.innerHTML=active.join("")+(names.length?'<p>旧表示名のリストは同名ショップ誤登録を避けるため未適用です。商品カードから対象ショップを確認して再登録してください。</p>':"")+inactive.join("");
+    blockedShopsEl.querySelectorAll("[data-act]").forEach(function(btn){
+      btn.addEventListener("click",function(){
+        var key=btn.getAttribute("data-key"),name=btn.getAttribute("data-shop");
+        var msg={type:"manualAction",action:"unblock"};
+        if(key)msg.shopKey=key;else msg.shop=name;
+        chrome.runtime.sendMessage(msg,function(resp){
+          if(!resp||!resp.ok)return showStatus(statusLabelsEl,"ブロック解除に失敗しました。",false);
+          loadManualData();showStatus(statusLabelsEl,"登録を削除しました。",true);
+        });
+      });
+    });
+  }
+
+  function renderLabelStats(labels) {
+    var ids = Object.keys(labels || {});
+    if (!ids.length) {
+      labelStatsEl.textContent = "ラベルはまだありません。カードの「隠す」や「戻す」を使うとここにたまります。";
+      return;
+    }
+    var hidden = 0, shown = 0;
+    var bySource = {};
+    ids.forEach(function (id) {
+      var lb = labels[id];
+      if (lb.verdict === "hidden") hidden++; else shown++;
+      bySource[lb.source] = (bySource[lb.source] || 0) + 1;
+    });
+    labelStatsEl.textContent = "ラベル " + ids.length + "件（非表示 " + hidden + "件・表示 " + shown + "件）。内訳：" +
+      Object.keys(bySource).sort().map(function (s) { return s + " " + bySource[s] + "件"; }).join("、") + "。";
+  }
+
+  function buildLabelsExport(labels, blocked, blockedKeys) {
+    return JSON.stringify({
+      generated_at: new Date().toISOString(),
+      version: "0.3.0",
+      blockedShops: Object.keys(blocked || {}).sort(), // legacy names, not active
+      blockedShopKeys: Object.keys(blockedKeys || {}).sort().map(function(key){return {key:key,name:(blockedKeys[key]||{}).name||key,ts:(blockedKeys[key]||{}).ts};}),
+      labels: Object.keys(labels || {}).sort().map(function (id) {
+        var lb = labels[id];
+        return { itemId: id, verdict: lb.verdict, source: lb.source, ts: lb.ts };
+      }),
+    }, null, 2);
+  }
+
+  var preferencePreviewEl=document.getElementById("preferencePreview");
+  var preferenceStatusEl=document.getElementById("statusPreferences");
+  var preferenceFileEl=document.getElementById("importPreferencesFile");
+  var importPreferencesBtn=document.getElementById("importPreferences");
+  var selectedPreferenceFile=null, fileGeneration=0, importBusy=false;
+  function renderPreferenceStats(votes){
+    var counts={show:0,hidden:0,borderline:0};
+    Object.values(votes||{}).forEach(function(v){
+      if(v&&v.source==="explicit-preference"&&Object.prototype.hasOwnProperty.call(counts,v.choice))counts[v.choice]++;
+    });
+    document.getElementById("preferenceStats").textContent="明示投票 "+(counts.show+counts.hidden+counts.borderline)+"件（見たい "+counts.show+"・見たくない "+counts.hidden+"・分かんない "+counts.borderline+"）";
+  }
+  document.getElementById("exportPreferences").addEventListener("click",function(){
+    chrome.storage.local.get({preferenceVotes:{}},function(l){
+      try{
+        var doc=BoothPreferenceIO.exportFile(l.preferenceVotes);
+        if(!doc.votes.length){showStatus(preferenceStatusEl,"まだ好みの投票がありません",false);return;}
+        var json=JSON.stringify(doc);
+        if(new TextEncoder().encode(json).length>BoothPreferenceIO.MAX_FILE_BYTES)throw Error("file size");
+        var url=URL.createObjectURL(new Blob([json],{type:"application/json"})),a=document.createElement("a");
+        a.href=url;a.download="booth-preference-v1.json";a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);
+        showStatus(preferenceStatusEl,"好みの投票 "+doc.votes.length+"件を書き出しました。",true);
+      }catch{showStatus(preferenceStatusEl,"好みの投票を出力できません。件数・形式を確認してください。",false);}
+    });
+  });
+  preferenceFileEl.addEventListener("change",async function(){
+    var gen=++fileGeneration;
+    selectedPreferenceFile=null;importPreferencesBtn.disabled=true;preferencePreviewEl.textContent="";
+    try{
+      var f=preferenceFileEl.files[0];if(!f)return;
+      if(f.size>BoothPreferenceIO.MAX_FILE_BYTES)throw Error("size");
+      var normalized=BoothPreferenceIO.normalizeFile(JSON.parse(await f.text()));
+      if(gen!==fileGeneration)return;
+      selectedPreferenceFile={version:"preference-v1",votes:normalized.votes};
+      preferencePreviewEl.textContent="取り込み候補 "+normalized.votes.length+"件（ファイル内の重複 "+normalized.duplicates+"件）。日時を比較して保存します。";
+      importPreferencesBtn.disabled=importBusy;
+    }catch{if(gen===fileGeneration)showStatus(preferenceStatusEl,"対応する preference-v1 JSONを選んでください。形式・日時・件数を確認してください。",false);}
+  });
+  importPreferencesBtn.addEventListener("click",function(){
+    if(importBusy||!selectedPreferenceFile)return;
+    var doc=selectedPreferenceFile, gen=fileGeneration;
+    importBusy=true;importPreferencesBtn.disabled=true;
+    chrome.runtime.sendMessage({type:"manualAction",action:"importPreferences",document:doc},function(resp){
+      importBusy=false;
+      if(!resp||!resp.ok){
+        showStatus(preferenceStatusEl,"取り込みに失敗しました。既存票は変更されていません。",false);
+        importPreferencesBtn.disabled=!selectedPreferenceFile;return;
+      }
+      if(gen===fileGeneration){selectedPreferenceFile=null;preferenceFileEl.value="";preferencePreviewEl.textContent="";}
+      importPreferencesBtn.disabled=!selectedPreferenceFile;
+      showStatus(preferenceStatusEl,"新規・更新 "+resp.changed+"件、既存維持 "+resp.unchanged+"件、同日時の食い違い "+resp.conflicts+"件。学習はまだ実行していません。",true);
+      loadManualData();
+    });
+  });
+
+  function loadManualData() {
+    chrome.storage.local.get({ blockedShops: {}, blockedShopKeys: {}, manualLabels: {}, preferenceVotes: {} }, function (l) {
+      renderPreferenceStats(l.preferenceVotes);
+      renderBlockedShops(l.blockedShopKeys || {}, l.blockedShops || {});
+      renderLabelStats(l.manualLabels || {});
+    });
+  }
+
+  document.getElementById("exportLabels").addEventListener("click", function () {
+    chrome.storage.local.get({ blockedShops: {}, blockedShopKeys: {}, manualLabels: {} }, function (l) {
+      var json = buildLabelsExport(l.manualLabels || {}, l.blockedShops || {}, l.blockedShopKeys || {});
+      var blob = new Blob([json], { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = "booth-gold-labels.json";
+      a.click();
+      if (URL.revokeObjectURL) URL.revokeObjectURL(url);
+      showStatus(statusLabelsEl, "ラベルをJSONで書き出しました。", true);
+    });
+  });
+
+  document.getElementById("clearLabels").addEventListener("click", function () {
+    if (!window.confirm("ゴールドラベルをすべて削除します。よろしいですか？")) return;
+    chrome.runtime.sendMessage({ type: "manualAction", action: "clearLabels" }, function (resp) {
+      if (!resp || !resp.ok) return showStatus(statusLabelsEl, "ラベル削除に失敗しました。", false);
+      loadManualData();
+      showStatus(statusLabelsEl, "ラベルをすべて削除しました。", true);
+    });
+  });
+
+  if (chrome.storage.onChanged) chrome.storage.onChanged.addListener(function (changes, area) {
+    if (area === "local" && (changes.manualLabels || changes.blockedShops || changes.blockedShopKeys || changes.preferenceVotes)) loadManualData();
+  });
   load();
+  loadManualData();
 })();

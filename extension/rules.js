@@ -56,6 +56,63 @@
     return JSON.stringify(parts);
   }
 
+  // Experimental R7: near-duplicate titles, not just numbered exact matches.
+  // NFKC brings full/half-width letters/digits together. Trigrams preserve
+  // Japanese phrase structure without relying on language-specific tokenizers.
+  // Only a mutually similar group of at least three distinct products in
+  // one shop's current page can flag a card; transitive chains don't count.
+  // A match only adds a borderline reason and is opt-in pending real labels.
+  function similarTitleGrams(title) {
+    var normalized = String(title || "").normalize("NFKC").toLowerCase()
+      .replace(/\p{N}+/gu, "#").replace(/[\p{P}\p{Z}\s]/gu, "");
+    var chars = Array.from(normalized);
+    if (chars.length < 16) return null;
+    var grams = new Set();
+    for (var i = 0; i + 2 < chars.length; i++) grams.add(chars.slice(i, i + 3).join(""));
+    return grams.size >= 12 ? grams : null;
+  }
+  function titleDice(a, b) {
+    if (!a || !b) return 0;
+    var common = 0;
+    a.forEach(function (gram) { if (b.has(gram)) common++; });
+    return 2 * common / (a.size + b.size);
+  }
+  // New DOM callers always supply shopKey (null means unknown). Offline legacy
+  // snapshots without the field retain their historic name-based behavior.
+  function groupKey(it) {
+    return Object.prototype.hasOwnProperty.call(it,"shopKey") ? (it.shopKey || null) : (it.shop || null);
+  }
+  function nearDuplicateGroups(items) {
+    var shops = new Map(), matched = new Set();
+    items.forEach(function (item, index) {
+      var key=groupKey(item); if (!key) return;
+      var group = shops.get(key);
+      if (!group) { group = []; shops.set(key, group); }
+      group.push({ index: index, id: String(item.id), grams: similarTitleGrams(item.title) });
+    });
+    shops.forEach(function (group) {
+      if (new Set(group.map(function (g) { return g.id; })).size < 4) return;
+      var adj = group.map(function () { return new Set(); });
+      for (var i = 0; i < group.length; i++) {
+        for (var j = i + 1; j < group.length; j++) {
+          if (group[i].id !== group[j].id && titleDice(group[i].grams, group[j].grams) >= 0.78) {
+            adj[i].add(j); adj[j].add(i);
+          }
+        }
+      }
+      for (var x = 0; x < group.length; x++) {
+        var neighbors = Array.from(adj[x]);
+        for (var a = 0; a < neighbors.length; a++) {
+          for (var b = a + 1; b < neighbors.length; b++) {
+            if (adj[neighbors[a]].has(neighbors[b])) { matched.add(group[x].index); break; }
+          }
+          if (matched.has(group[x].index)) break;
+        }
+      }
+    });
+    return matched;
+  }
+
   // items: [{id, title, shop}]
   // returns: [{id, verdict: "hidden"|"borderline"|"show", reasons: [string]}]
   //
@@ -68,32 +125,35 @@
         if (opts.rules[k] === false) enabled[k] = false;
       });
     }
-    var shopCounts = {};
-    var digitlessCounts = {};
-    var pairCounts = {};
+    var shopCounts = Object.create(null);
+    var digitlessCounts = Object.create(null);
+    var pairCounts = Object.create(null);
 
     items.forEach(function (it) {
-      shopCounts[it.shop] = (shopCounts[it.shop] || 0) + 1;
+      var key=groupKey(it); if(!key)return;
+      shopCounts[key] = (shopCounts[key] || 0) + 1;
       var d = digitless(it.title);
-      digitlessCounts[it.shop] = digitlessCounts[it.shop] || {};
-      digitlessCounts[it.shop][d] = (digitlessCounts[it.shop][d] || 0) + 1;
+      digitlessCounts[key] = digitlessCounts[key] || Object.create(null);
+      digitlessCounts[key][d] = (digitlessCounts[key][d] || 0) + 1;
       var pp = pairParts(it.title);
       if (pp) {
         var pk = pairKey(pp);
-        pairCounts[it.shop] = pairCounts[it.shop] || {};
-        pairCounts[it.shop][pk] = (pairCounts[it.shop][pk] || 0) + 1;
+        pairCounts[key] = pairCounts[key] || Object.create(null);
+        pairCounts[key][pk] = (pairCounts[key][pk] || 0) + 1;
       }
     });
 
-    return items.map(function (it) {
+    var r7Matches = opts && opts.rules && opts.rules.r7 === true ? nearDuplicateGroups(items) : new Set();
+    return items.map(function (it, index) {
       var strong = [];
       var borderline = [];
+      var shop = groupKey(it);
 
-      if (enabled.r1 && (shopCounts[it.shop] || 0) >= 4) {
+      if (enabled.r1 && shop && (shopCounts[shop] || 0) >= 4) {
         var d = digitless(it.title);
-        if ((digitlessCounts[it.shop][d] || 0) >= 3) {
+        if ((digitlessCounts[shop][d] || 0) >= 3) {
           strong.push(
-            "R1 連番シリーズ：タイトルが番号以外同一（" + shopCounts[it.shop] + "件同時投稿）"
+            "R1 連番シリーズ：タイトルが番号以外同一（" + shopCounts[shop] + "件表示中）"
           );
         }
       }
@@ -119,16 +179,17 @@
       // >= 3 items of this shop. The old code flagged every item of the
       // shop when the prefix total and the suffix total were each >= 3,
       // even when no three items shared both.
-      if (enabled.r5 && (shopCounts[it.shop] || 0) >= 4) {
+      if (enabled.r5 && shop && (shopCounts[shop] || 0) >= 4) {
         var pp2 = pairParts(it.title);
-        if (pp2 && ((pairCounts[it.shop] || {})[pairKey(pp2)] || 0) >= 3) {
+        if (pp2 && ((pairCounts[shop] || {})[pairKey(pp2)] || 0) >= 3) {
           borderline.push(
-            "R5 連投テンプレート（" + shopCounts[it.shop] + "件・同一書式" +
+            "R5 連投テンプレート（" + shopCounts[shop] + "件・同一書式" +
             pp2[0] + "＋" + pp2[1] + "）"
           );
         }
       }
 
+      if (r7Matches.has(index)) borderline.push("R7 類似タイトルの連投（同じショップの3件以上が近いタイトル）");
       var reasons = strong.concat(borderline);
       var verdict = "show";
       if (
@@ -155,12 +216,13 @@
   // items and verdicts must be parallel arrays (same order, same length).
   function applyR6(items, verdicts, threshold) {
     var t = typeof threshold === "number" && threshold > 0 ? threshold : 8;
-    var shopCounts = {};
+    var shopCounts = Object.create(null);
     items.forEach(function (it) {
-      shopCounts[it.shop] = (shopCounts[it.shop] || 0) + 1;
+      var key=groupKey(it); if(key)shopCounts[key] = (shopCounts[key] || 0) + 1;
     });
     return verdicts.map(function (v, i) {
-      var n = shopCounts[items[i].shop] || 0;
+      var key=groupKey(items[i]);
+      var n = key ? (shopCounts[key] || 0) : 0;
       if (n < t) return v;
       var reasons = (v.reasons || []).slice();
       reasons.push(

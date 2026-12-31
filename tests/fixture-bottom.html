@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../extension/content.css">
+<style>.catalog{width:600px}ul.market-items{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0;list-style:none}li.item-card{min-height:60px;min-width:0;border:1px solid #ddd}</style>
+<div class="catalog"><ul class="market-items" id="list"></ul><div id="pagination">More native BOOTH UI</div></div><pre id="test-result">pending</pre>
+<script>
+const tests=[],listeners=[],watchers=[],stored={};window.chrome=window.chrome||{};
+chrome.storage={onChanged:{addListener:l=>watchers.push(l)},sync:{get:(d,cb)=>cb({...d,mode:"heuristic",hideStyle:"bottom"}),set:(v,cb)=>cb?.()},local:{get:(d,cb)=>cb({...d,...structuredClone(stored)}),set:(v,cb)=>{const delta={};for(const [k,val] of Object.entries(v))delta[k]={oldValue:stored[k],newValue:val};Object.assign(stored,structuredClone(v));watchers.forEach(l=>l(delta,"local"));cb?.();}}};
+chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(msg,cb)=>listeners[0](msg,{},cb)};
+const card=(id,shop)=>{const li=document.createElement("li");li.className="item-card";li.dataset.productId=id;li.dataset.productBrand=shop;li.innerHTML='<span class="item-card__title-anchor--multiline">Product '+id+'</span><a class="item-card__shop-name-anchor" href="https://'+shop+'.booth.pm/"><span class="item-card__shop-name">'+shop+'</span></a>';document.getElementById("list").append(li);return li;};
+const a=card("1","alpha"),b=card("2","beta"),c=card("3","gamma"),d=card("4","delta");
+const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a}),pause=ms=>new Promise(r=>setTimeout(r,ms)),archive=()=>document.getElementById("booth-slop-hidden-section"),panel=()=>document.getElementById("booth-slop-panel");
+</script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/content.js"></script><script>
+(async()=>{await pause(150);a.querySelector(".booth-slop-hide-btn").click();await pause(100);
+check("hidden card remains in native list but is removed from layout",a.parentElement===document.getElementById("list")&&getComputedStyle(a).display==="none",getComputedStyle(a).display);
+check("catalog packs visible cards into the first row",b.getBoundingClientRect().top===c.getBoundingClientRect().top&&c.getBoundingClientRect().top===d.getBoundingClientRect().top,true);
+check("archive follows native list, not inside it",archive()?.previousElementSibling===document.getElementById("list"),archive()?.previousElementSibling?.id);
+check("archive starts collapsed and reports count",archive()?.open===false&&archive()?.querySelector("summary")?.textContent.includes("1件"),archive()?.textContent);
+check("docked toolbar does not cover catalog",getComputedStyle(panel()).position!=="fixed"&&panel().nextElementSibling===document.getElementById("list"),getComputedStyle(panel()).position);
+const originalArchive=archive();if(archive()){archive().open=true;check("full reason and restore in archive",archive().textContent.includes("手動で非表示")&&archive().querySelector('[data-act=unhide][data-id="1"]'),archive().textContent);archive().querySelector('[data-act=unhide][data-id="1"]')?.click();}
+else check("full reason and restore in archive",false,"archive missing");
+await pause(100);check("restored card keeps original position",getComputedStyle(a).display!=="none"&&a===document.getElementById("list").firstElementChild,getComputedStyle(a).display);
+a.querySelector(".booth-slop-hide-btn").click();await pause(100);const e=card("5","epsilon");await pause(600);
+check("archive node survives zero hidden and re-hide",archive()===originalArchive,archive()===originalArchive);check("new native card appends before archive",e.parentElement===document.getElementById("list")&&archive()?.previousElementSibling===e.parentElement,archive()?.previousElementSibling?.id);
+const repl=document.createElement("ul");repl.id="list";repl.className="market-items";document.getElementById("list").replaceWith(repl);const first=card("1","alpha"),second=card("9","zeta");await pause(700);check("replacement list reanchors archive and toolbar",archive()?.previousElementSibling===repl&&panel().nextElementSibling===repl&&getComputedStyle(first).display==="none",archive()?.previousElementSibling?.id);
+document.documentElement.style.overflowAnchor="none";repl.style.gridTemplateColumns="1fr";
+for(let batch=0;batch<2;batch++){for(let i=0;i<60;i++){let id=100+batch*60+i;card(String(id),"shop"+id);}await pause(650);}
+const anchor=repl.querySelector('[data-product-id="180"]');window.scrollTo(0,anchor.offsetTop-80);await pause(80);
+const before=anchor.getBoundingClientRect().top;
+await new Promise(r=>chrome.runtime.sendMessage({type:"manualAction",action:"hide",id:"101"},r));await pause(80);
+check("hiding above viewport preserves visual anchor",Math.abs(anchor.getBoundingClientRect().top-before)<=2,[before,anchor.getBoundingClientRect().top]);
+await new Promise(r=>chrome.runtime.sendMessage({type:"manualAction",action:"hide",id:"102"},r));await pause(80);
+check("consecutive hides preserve viewport",Math.abs(anchor.getBoundingClientRect().top-before)<=2,[before,anchor.getBoundingClientRect().top]);
+check("two batches remain in native catalog with one archive",repl.querySelectorAll("li.item-card").length===122&&document.querySelectorAll("#booth-slop-hidden-section").length===1,repl.querySelectorAll("li.item-card").length);
+panel().querySelector('[data-act=toggle]').click();await pause(100);check("OFF removes archive and restores native items",(!archive()||archive().hidden)&&getComputedStyle(first).display!=="none"&&getComputedStyle(second).display!=="none",archive()?.hidden);
+document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(t=>t.pass).length,total:tests.length,tests});
+})().catch(e=>{check("fixture exception",false,e.message);document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(t=>t.pass).length,total:tests.length,tests});});
+</script>

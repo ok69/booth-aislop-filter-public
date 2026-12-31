@@ -1,0 +1,28 @@
+"use strict";
+module.exports=function(html){
+ const setup=`<script>
+window.chrome=window.chrome||{};chrome.permissions={request:(p,cb)=>cb(true),contains:(p,cb)=>cb(true)};
+const votes={},messages=[], downloads=[];
+chrome.storage={onChanged:{addListener(){}},sync:{get:(d,cb)=>cb(d),set:(v,cb)=>cb?.()},local:{get:(d,cb)=>cb({...d,preferenceVotes:structuredClone(votes)}),set:(v,cb)=>cb?.()}};
+chrome.runtime={sendMessage:(m,cb)=>{messages.push(m); if(m.type!=="manualAction"||m.action!=="importPreferences"){cb({ok:false});return;}const normalized=BoothPreferenceIO.normalizeFile(m.document),res=BoothPreferenceIO.merge(votes,normalized);Object.assign(votes,res.votes);cb({ok:true,changed:res.changed,unchanged:res.unchanged,conflicts:res.conflicts,duplicates:res.duplicates});}};
+const original=URL.createObjectURL;URL.createObjectURL=(blob)=>{downloads.push(blob);return original(blob);};const clickOriginal=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(!this.download)return clickOriginal.call(this);};
+</script>`;
+const checks=`<pre id="test-result">pending</pre><script>
+const tests=[],check=(n,p,a)=>tests.push({n,pass:!!p,actual:a}),el=id=>document.getElementById(id),pause=()=>new Promise(r=>setTimeout(r,30));
+function file(doc){const d=new DataTransfer();d.items.add(new File([JSON.stringify(doc)],"booth-preference-v1.json",{type:"application/json"}));el("importPreferencesFile").files=d.files;el("importPreferencesFile").dispatchEvent(new Event("change"));}
+(async()=>{
+ const v={source:"explicit-preference",choice:"show",ts:1,item:{id:"1",title:"Fixture",shop:"Shop",price:"100",category:"3D",pageShopCount:null,pageSameTitleCount:null}};
+ check("new preference controls separate from manual labels",!!el("exportPreferences")&&!!el("exportLabels")&&el("importPreferences").disabled,true);
+ file({version:"preference-v1",votes:[v]});await pause();
+ check("select file previews one vote, no message",el("preferencePreview").textContent.includes("1")&&messages.length===0&&!el("importPreferences").disabled,messages.length);
+ el("importPreferences").click();await pause();
+ check("explicit import stores only preference, no model request",messages.length===1&&messages[0].action==="importPreferences"&&votes["1"].choice==="show",messages.map(x=>x.action));
+ check("count displayed after import",el("preferenceStats").textContent.includes("1"),el("preferenceStats").textContent);
+ el("exportPreferences").click();await pause();const doc=JSON.parse(await downloads[0].text());check("export matches preference-v1",doc.version==="preference-v1"&&doc.votes.length===1&&doc.votes[0].source==="explicit-preference",doc.version);
+ file({version:"preference-v1",votes:[{...v,source:"shop-block"}]});await pause();
+ check("invalid source blocks confirm",el("importPreferences").disabled&&messages.length===1,messages.length);
+ document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});
+})().catch(e=>{check("fixture exception",false,e.message);document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});});
+</script>`;
+return html.replace("<body>","<body>"+setup).replace('src="endpoint-access.js"','src="../extension/endpoint-access.js"').replace('src="judgment.js"','src="../extension/judgment.js"').replace('src="preference-io.js"','src="../extension/preference-io.js"').replace('src="options.js"','src="../extension/options.js"').replace("</body>",checks+"</body>");
+};

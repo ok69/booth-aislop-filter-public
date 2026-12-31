@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../extension/content.css"><ul class="market-items" id="list"></ul><pre id="test-result">pending</pre><script>
+const tests=[],pending=[],listeners=[],changes=[],fences=[];let saved={},clearSeq=0,sync={mode:"model",hideStyle:"collapse",backend:"jev",modelHidePolicy:"threshold"};window.chrome=window.chrome||{};
+chrome.storage={onChanged:{addListener:l=>changes.push(l)},sync:{get:(d,cb)=>cb({...d,...sync}),set:(v,cb)=>{Object.assign(sync,v);cb?.()}},local:{get:(d,cb)=>cb({...d,jevApiKey:"synthetic-token",llmApiKey:"synthetic-chat-token",...structuredClone(saved)}),set:(v,cb)=>{Object.assign(saved,structuredClone(v));cb?.()}}};
+chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(m,cb)=>{if(m.type==="judgeModel")pending.push({m,cb});else if(m.type==="clearCache"){const id=String(++clearSeq);cb({ok:true,revision:id});setTimeout(()=>changes.forEach(l=>l({verdictCacheRevision:{newValue:{id,reason:"explicit"}}},"local")),25);}else if(m.type==="invalidateModelFlights")fences.push(cb);else if(m.type==="manualAction")listeners[0](m,{},cb)}};
+function card(id,price="100",shop="A"){let li=document.createElement("li");li.className="item-card";li.dataset.productId=id;li.dataset.productBrand=shop.toLowerCase();li.innerHTML='<div class="item-card__title"><span class="item-card__title-anchor--multiline">Model ABC</span></div><a class="item-card__shop-name-anchor" href="https://'+shop.toLowerCase()+'.booth.pm/"><span class="item-card__shop-name">'+shop+'</span></a><span class="price">'+price+'</span>';document.querySelector("#list").append(li);return li;}
+const first=card(1),second=card(2);
+const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const next=async()=>{for(let i=0;i<40&&!pending.length;i++)await sleep(20);return pending.shift()};
+const hidden=el=>el.classList.contains("booth-slop-hidden");const badgePresent=el=>!!el.querySelector(".booth-slop-badge");
+const respond=(q,verdict)=>{if(q)q.cb({verdicts:q.m.items.map(x=>({id:x.id,verdict,confidence:.99,reason:"mock"}))})};
+const rejudge=()=>listeners.at(-1)({type:"rejudgeLLM"},{},()=>{});
+const toggle=()=>document.querySelector("#booth-slop-panel [data-act=toggle]").click();
+</script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/content.js"></script><script>
+(async()=>{
+ const initial=await next();
+ first.querySelector(".price").textContent="200";const third=card(3);await sleep(600);const current=await next();
+ check("same ID price and page context new request",current?.m.items.some(x=>x.id==="1"&&x.price==="200"&&x.pageShopCount===3),current?.m.items);
+ respond(initial,"hidden");check("old shared batch response ignored",!hidden(first)&&!hidden(second),[hidden(first),hidden(second)]);
+ respond(current,"show");
+ rejudge();const old=await next();rejudge();const newer=await next();respond(newer,"show");respond(old,"hidden");
+ check("explicit rejudge rejects previous response",!hidden(first)&&!hidden(second)&&!hidden(third),[hidden(first),hidden(second),hidden(third)]);
+ rejudge();const offOld=await next();toggle();toggle();await sleep(50);check("ON waits for background OFF fence",pending.length===0&&fences.length===1,[pending.length,fences.length]);fences.shift()?.({ok:true});const afterOn=await next();respond(offOld,"hidden");check("OFF ON cancels pending stale response",!hidden(first),hidden(first));respond(afterOn,"show");
+ first.querySelector(".price").textContent="300";await sleep(600);const changed=await next();check("price-only DOM change rejudges",changed?.m.items.some(x=>x.id==="1"&&x.price==="300"),changed?.m.items);respond(changed,"show");
+ const oldcfg=sync.backend;sync.backend="chat";changes.forEach(l=>l({backend:{oldValue:oldcfg,newValue:"chat"}},"sync"));await sleep(100);const chat=await next();check("settings change rejudges current page",!!chat,chat?.m.items);respond(chat,"show");
+ rejudge();const ack=await next();await sleep(70);respond(ack,"hidden");check("late clear notification does not discard new request",!hidden(first)&&badgePresent(first),[hidden(first),badgePresent(first)]);
+ document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});
+})().catch(e=>{check("fixture exception",false,e.message);document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests})});
+</script>

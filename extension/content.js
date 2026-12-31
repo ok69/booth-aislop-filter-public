@@ -1,30 +1,8 @@
-// BOOTH AISLOPフィルター — content script (v0.2)
-// Runs on booth.pm browse / search pages. Extracts item cards, judges them
-// with the local heuristic rules (rules.js, R1-R6) and, when configured,
-// with a model via the background service worker (Jev / Laya / chat LLM).
-//
-// Pipeline (design: extension-v0.2-design.md):
-//  1. Heuristic first — instant, local, no network. Strong matches hide
-//     the moment the card renders. R1-R6 are re-evaluated on the WHOLE page
-//     whenever new cards appear, because R1/R5/R6 depend on page-level
-//     counts (same-shop totals, digitless-title groups).
-//  2. The model judges borderline items only (hybrid, the default) or all
-//     non-hidden items (llm mode), progressively per batch: a batch's
-//     verdicts hide their cards when the batch arrives (the answers in one
-//     batch arrive together; across batches the hiding is progressive).
-//     MutationObserver feeds newly scrolled-in cards into the same pipeline.
-//  3. Deterministic rules always win over the model: a heuristic hidden
-//     item stays hidden even if the model says show (the verified Jev
-//     weakness — lenient on borderline — is covered by R1-R6 on top).
-//  4. A model "hide" becomes a real hide only when its confidence is a
-//     number at or above the auto-hide threshold (default 0.7, from the
-//     Jev calibration in extension-v0.2-report.md). A System One hide with
-//     unknown (null) confidence never auto-hides — it stays borderline
-//     (fail-safe, fixed in v0.2.1). Chat backends report no confidence, so
-//     the threshold does not apply to them and their hides apply as-is.
-//  5. Filter OFF restores the page to its natural state (hidden items shown,
-//     badges removed) and stops all judging and hiding, including for cards
-//     that arrive while off. Turning it back on re-runs the full pipeline.
+// BOOTH AISLOPフィルター — content script (v0.3.0)
+// BOOTH list extraction and rendering. The pure judgment policy lives in
+// judgment.js; rules.js computes product-pattern evidence and the separate
+// R6 shop-occupancy evidence. The UI owns explicit actions and preferences.
+// Model responses are asynchronous; the mode controls routing, not vice versa.
 //
 // Hidden items are replaced by a 1-line collapsed row (reason + restore
 // button), not display:none, so the scroll position stays stable. The
@@ -37,7 +15,7 @@
 
   var DEFAULTS = {
     enabled: true,
-    mode: "hybrid", // heuristic | llm | hybrid
+    mode: "hybrid", // heuristic | hybrid | llm (legacy) | model | personal
     backend: "jev", // jev | laya | chat
     jevBaseUrl: "https://api.typesafe.ai/v1",
     jevModel: "jev-latest",
@@ -45,11 +23,12 @@
     layaModel: "laya-multilingual",
     llmBaseUrl: "https://api.sakana.ai/v1",
     llmModel: "fugu-max",
-    rules: { r1: true, r2: true, r3: true, r4: true, r5: true, r6: true },
+    rules: { r1: true, r2: true, r3: true, r4: true, r5: true, r6: true, r7: false },
     r6Threshold: 8,
     autoHideConfidence: 0.7,
+    modelHidePolicy: "review",
     borderlineBehavior: "badge", // badge | hide
-    hideStyle: "collapse", // collapse | remove
+    hideStyle: "bottom", // bottom | collapse | remove
     panelVerbosity: "full", // full | compact
   };
 
@@ -60,19 +39,41 @@
   //         verdict, reasons, collapsedRow }
   var seen = new Map();
   var userShown = new Set();
-  var modelPending = new Set();
-  var panelListOpen = false;
+  var manualOverrides = null;
+  // v0.3.0 manual hide: per-item gold labels and a user-chosen shop
+  // blocklist. manualLabels is the latest label per item
+  // ({id: {verdict, source, ts}}); manualHidden is the runtime set of
+  // ids whose latest label is a manual hide. blockedShops maps a shop
+  // name to the epoch ms it was blocked. All local-only
+  // (chrome.storage.local) — the labels are the user's own gold data
+  // for per-user tuning (Lv1-Lv3) and are never sent anywhere.
+  var manualLabels = Object.create(null);
+  var preferenceVotes = Object.create(null);
+  var preferenceMessage = "";
+  var preferenceBusy = false;
+  var modelEpoch = 0;
+  var manualHidden = new Set();
+  var blockedShops = Object.create(null); // legacy display-name list: retained, not applied
+  var blockedShopKeys = Object.create(null);
+  var occupancy = BoothSlopShopPolicy.createOccupancy(60);
+  var listGeneration = BoothSlopShopPolicy.generationKey(location.href);
+  var modelPending = new Map(); // id -> request token
+  var modelBatches = new Map(); // immutable snapshots of pending/completed requests
+  var modelRequestSerial=0, rejudgeWaiting=false, settingsReloading=false, settingsReloadRequested=false, ownClearRevisions=new Set();
+  var panelListOpen = false, modelFencePending=0, modelFenceError=false;
 
   function extractCard(el) {
     var id = el.getAttribute("data-product-id");
     var titleEl = el.querySelector(".item-card__title-anchor--multiline");
     var shopEl = el.querySelector(".item-card__shop-name");
+    var shopLink = el.querySelector(".item-card__shop-name-anchor");
     var priceEl = el.querySelector(".price");
     var catEl = el.querySelector(".item-card__category-anchor");
     return {
       id: id,
       title: (titleEl ? titleEl.textContent : "").trim().replace(/\s+/g, " "),
       shop: (shopEl ? shopEl.textContent : "").trim(),
+      shopKey: BoothSlopShopPolicy.shopKey(shopLink && shopLink.getAttribute("href"), el.getAttribute("data-product-brand")),
       price: (priceEl ? priceEl.textContent : "").trim(),
       category: (catEl ? catEl.textContent : "").trim(),
     };
@@ -87,13 +88,13 @@
           layaBaseUrl: DEFAULTS.layaBaseUrl, layaModel: DEFAULTS.layaModel,
           llmBaseUrl: DEFAULTS.llmBaseUrl, llmModel: DEFAULTS.llmModel,
           rules: DEFAULTS.rules, r6Threshold: DEFAULTS.r6Threshold,
-          autoHideConfidence: DEFAULTS.autoHideConfidence,
+          autoHideConfidence: DEFAULTS.autoHideConfidence, modelHidePolicy: DEFAULTS.modelHidePolicy,
           borderlineBehavior: DEFAULTS.borderlineBehavior,
           hideStyle: DEFAULTS.hideStyle, panelVerbosity: DEFAULTS.panelVerbosity,
         },
         function (s) {
           settings.enabled = s.enabled !== false;
-          settings.mode = s.mode || DEFAULTS.mode;
+          settings.mode = BoothSlopJudgment.modeFor(s);
           settings.backend = s.backend || DEFAULTS.backend;
           settings.jevBaseUrl = s.jevBaseUrl || DEFAULTS.jevBaseUrl;
           settings.jevModel = s.jevModel || DEFAULTS.jevModel;
@@ -106,22 +107,25 @@
           );
           settings.r6Threshold = typeof s.r6Threshold === "number" ? s.r6Threshold : DEFAULTS.r6Threshold;
           settings.autoHideConfidence = typeof s.autoHideConfidence === "number" ? s.autoHideConfidence : DEFAULTS.autoHideConfidence;
+          settings.modelHidePolicy = ["review","threshold","legacy-chat"].includes(s.modelHidePolicy) ? s.modelHidePolicy : "review";
           settings.borderlineBehavior = s.borderlineBehavior || DEFAULTS.borderlineBehavior;
-          settings.hideStyle = s.hideStyle || DEFAULTS.hideStyle;
+          settings.hideStyle = ["bottom","collapse","remove"].includes(s.hideStyle)?s.hideStyle:DEFAULTS.hideStyle;
           settings.panelVerbosity = s.panelVerbosity || DEFAULTS.panelVerbosity;
           chrome.storage.local.get(
-            { jevApiKey: "", llmApiKey: "", userShown: [] },
+            { jevApiKey: "", llmApiKey: "", preferenceToken: "", userShown: [], manualOverrides: null, manualLabels: {}, blockedShops: {}, blockedShopKeys: {}, preferenceVotes: {} },
             function (l) {
-              if (settings.backend === "jev") {
+              if (settings.mode === "personal") {
+                modelConfigured = BoothSlopJudgment.isPersonal(settings) && Boolean(l.preferenceToken);
+              } else if (settings.backend === "jev") {
                 modelConfigured = Boolean(settings.jevBaseUrl && settings.jevModel && l.jevApiKey);
               } else if (settings.backend === "laya") {
-                modelConfigured = Boolean(settings.layaBaseUrl && settings.layaModel);
+                modelConfigured = BoothSlopJudgment.isPersonal(settings) ? Boolean(l.preferenceToken) : Boolean(settings.layaBaseUrl && settings.layaModel);
               } else if (settings.backend === "chat") {
                 modelConfigured = Boolean(settings.llmBaseUrl && settings.llmModel && l.llmApiKey);
               } else {
                 modelConfigured = false;
               }
-              userShown = new Set(l.userShown || []);
+              applyManualState(l);
               resolve();
             }
           );
@@ -130,8 +134,104 @@
     });
   }
 
-  function saveUserShown() {
-    chrome.storage.local.set({ userShown: Array.from(userShown) });
+  function applyManualState(l) {
+    manualOverrides = l.manualOverrides || null;
+    userShown = new Set(l.userShown || []);
+    manualLabels = Object.assign(Object.create(null), l.manualLabels || {});
+    blockedShops = Object.assign(Object.create(null), l.blockedShops || {});
+    blockedShopKeys = Object.assign(Object.create(null), l.blockedShopKeys || {});
+    preferenceVotes = Object.assign(Object.create(null), l.preferenceVotes || {});
+    manualHidden = new Set();
+    if(manualOverrides){
+      userShown.clear();
+      Object.keys(manualOverrides).forEach(function(id){
+        var o=manualOverrides[id];
+        if(o.kind==="manual-show")userShown.add(id);
+        else if(o.kind==="manual-hide")manualHidden.add(id);
+      });
+    }else Object.keys(manualLabels).forEach(function (id) {
+      var lb = manualLabels[id];
+      if (lb && lb.verdict === "hidden" && lb.source === "manual") {manualHidden.add(id);userShown.delete(id);}
+    });
+  }
+
+  // Update all open tabs from committed storage changes, including settings.
+  function refreshManualState(changes, area) {
+    if (area !== "local" || !(changes.userShown || changes.manualOverrides || changes.manualLabels || changes.blockedShops || changes.blockedShopKeys || changes.preferenceVotes)) return;
+    var current = { userShown: Array.from(userShown), manualOverrides:manualOverrides, manualLabels: manualLabels, blockedShops: blockedShops, blockedShopKeys: blockedShopKeys, preferenceVotes: preferenceVotes };
+    Object.keys(current).forEach(function (key) {
+      if (changes[key]) current[key] = changes[key].newValue;
+    });
+    applyManualState(current);
+    if (changes.userShown || changes.manualOverrides || changes.manualLabels || changes.blockedShops || changes.blockedShopKeys) processPage(true, true);
+    else { seen.forEach(updateVoteButtons); renderPanel(); }
+  }
+
+  function sendManual(action) {
+    chrome.runtime.sendMessage(Object.assign({ type: "manualAction" }, action), function (resp) {
+      if (!resp || !resp.ok) {
+        lastModelError = "手動設定の保存に失敗しました";
+        renderPanel();
+      }
+    });
+  }
+
+  var PREFERENCE_CHOICES = [["show", "見たい"], ["hidden", "見たくない"], ["borderline", "分かんない"]];
+  function vote(item, choice) {
+    sendManual({ action: "vote", choice: choice, item: item.data });
+  }
+  function updateVoteButtons(item) {
+    var selected = preferenceVotes[item.data.id];
+    [item.voteWrap, item.collapsedRow].forEach(function (parent) {
+      if (!parent) return;
+      parent.querySelectorAll("[data-choice]").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(!!selected && selected.choice === b.getAttribute("data-choice")));
+      });
+    });
+  }
+  function makeVoteRow(item) {
+    var wrap = document.createElement("div");
+    wrap.className = "booth-slop-preference";
+    wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", "この商品への好み");
+    PREFERENCE_CHOICES.forEach(function (pair) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = pair[1];
+      b.className = "booth-slop-vote"; b.setAttribute("data-choice", pair[0]);
+      b.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); vote(item, pair[0]); });
+      wrap.appendChild(b);
+    });
+    return wrap;
+  }
+  function showVotes(item) {
+    if (!item.voteWrap) {
+      item.voteWrap = makeVoteRow(item);
+      // Keep the native price/favorite flex row intact. Inject after that
+      // row, not into it, so an extra vote group cannot shrink the like.
+      var favorite = item.el.querySelector(".l-item-card-favorite");
+      if (favorite) {
+        var anchor=favorite,parent=favorite.parentElement;
+        if(parent&&parent!==item.el&&/^(inline-)?(flex|grid)$/.test(getComputedStyle(parent).display))anchor=parent;
+        anchor.insertAdjacentElement("afterend",item.voteWrap);
+      } else item.el.appendChild(item.voteWrap);
+    }
+    updateVoteButtons(item);
+  }
+  function removeVotes(item) { if (item.voteWrap) { item.voteWrap.remove(); item.voteWrap = null; } }
+  function pollPreference() {
+    chrome.runtime.sendMessage({ type: "preferenceStatus" }, function (r) {
+      if (!r || !r.ok) { preferenceBusy = false; preferenceMessage = r && r.error || "更新状況を取得できません"; renderPanel(); return; }
+      preferenceMessage = r.message || "好みの更新中";
+      preferenceBusy = r.state === "queued" || r.state === "training" || r.state === "evaluating";
+      renderPanel(); if (preferenceBusy) setTimeout(pollPreference, 2000);
+    });
+  }
+  function applyPreferences() {
+    if (preferenceBusy) return;
+    preferenceBusy = true; preferenceMessage = "ローカルLayaへ更新を依頼しています"; renderPanel();
+    chrome.runtime.sendMessage({ type: "applyPreferences" }, function (r) {
+      if (!r || !r.ok) { preferenceBusy = false; preferenceMessage = r && r.error || "更新できませんでした"; renderPanel(); return; }
+      preferenceBusy = r.state === "queued" || r.state === "training" || r.state === "evaluating";
+      preferenceMessage = r.message || "更新を受け付けました"; renderPanel(); if (preferenceBusy) setTimeout(pollPreference, 2000);
+    });
   }
 
   function digitless(title) {
@@ -141,69 +241,45 @@
   // Attach whole-page counts to every item's data: R1/R5/R6 and the model's
   // page-context sentence all need the full page, not one batch.
   function computePageContext() {
-    var shopCounts = {};
-    var digitlessCounts = {};
-    seen.forEach(function (item) {
-      var d = item.data;
-      shopCounts[d.shop] = (shopCounts[d.shop] || 0) + 1;
-      digitlessCounts[d.shop] = digitlessCounts[d.shop] || {};
-      var key = digitless(d.title);
-      digitlessCounts[d.shop][key] = (digitlessCounts[d.shop][key] || 0) + 1;
+    var shopCounts = Object.create(null), digitlessCounts = Object.create(null);
+    seen.forEach(function(item) {
+      var d=item.data, shop=d.shopKey; if(!shop)return;
+      shopCounts[shop]=(shopCounts[shop]||0)+1;
+      digitlessCounts[shop]=digitlessCounts[shop]||Object.create(null);
+      var key=digitless(d.title);
+      digitlessCounts[shop][key]=(digitlessCounts[shop][key]||0)+1;
     });
-    seen.forEach(function (item) {
-      var d = item.data;
-      d.pageShopCount = shopCounts[d.shop] || 0;
-      d.pageSameTitleCount = (digitlessCounts[d.shop] || {})[digitless(d.title)] || 0;
+    seen.forEach(function(item) {
+      var d=item.data, shop=d.shopKey;
+      d.pageShopCount=shop ? (shopCounts[shop]||0) : 0;
+      d.pageSameTitleCount=shop ? ((digitlessCounts[shop]||{})[digitless(d.title)]||0) : 0;
     });
   }
 
-  // Effective verdict: user restore > heuristic hidden > model (gated by
-  // confidence) > heuristic borderline > show.
-  //
-  // The confidence gate applies to System One backends (Jev/Laya), which
-  // report a confidence per verdict: a hide auto-hides only when its
-  // confidence is a number at or above the threshold. A null confidence
-  // never auto-hides — it falls back to borderline (fail-safe, v0.2.1:
-  // the old code treated null as passing). Chat backends report no
-  // confidence at all, so the gate does not apply to them; their hides
-  // apply as-is. The `gated` flag on the model verdict records which case
-  // it is (set in requestModel from the backend in use when sent).
+  // Translate stored explicit state and separate evidence into one policy input.
+  // Latest explicit actions are already serialized and mutually exclusive.
+  function judgmentInput(item) {
+    var id = item.data.id;
+    return {
+      enabled: settings.enabled,
+      mode: settings.mode,
+      modelConfigured: modelConfigured,
+      override: userShown.has(id) ? "manual-show" : manualHidden.has(id) ? "manual-hide" : "none",
+      shopBlocked: Boolean(item.data.shopKey && blockedShopKeys[item.data.shopKey]),
+      shopBlockedReason: "ショップをブロック中：" + item.data.shop,
+      burst: Boolean(item.burst),
+      burstReasons: item.burstReasons,
+      rule: {verdict:item.heuristicVerdict,reasons:item.heuristicReasons},
+      model: item.modelVerdict,
+      modelPending: modelPending.has(id),
+      modelHidePolicy: settings.modelHidePolicy,
+      autoHideConfidence: settings.autoHideConfidence,
+      borderlineBehavior: settings.borderlineBehavior
+    };
+  }
+
   function effectiveVerdict(item) {
-    if (userShown.has(item.data.id)) return { verdict: "show", reasons: [] };
-    if (item.heuristicVerdict === "hidden") {
-      return { verdict: "hidden", reasons: item.heuristicReasons };
-    }
-    var mv = item.modelVerdict;
-    if (mv) {
-      if (mv.verdict === "hidden") {
-        if (mv.gated) {
-          if (typeof mv.confidence === "number" && mv.confidence >= settings.autoHideConfidence) {
-            return { verdict: "hidden", reasons: [mv.reason] };
-          }
-          return {
-            verdict: "borderline",
-            reasons: [mv.reason + (typeof mv.confidence === "number"
-              ? "（確信度が低いため非表示にしません）"
-              : "（確信度が不明のため非表示にしません）")],
-          };
-        }
-        return { verdict: "hidden", reasons: [mv.reason] };
-      }
-      if (mv.verdict === "borderline") {
-        if (settings.borderlineBehavior === "hide") {
-          return { verdict: "hidden", reasons: [mv.reason] };
-        }
-        return { verdict: "borderline", reasons: [mv.reason] };
-      }
-      return { verdict: "show", reasons: [] };
-    }
-    if (item.heuristicVerdict === "borderline") {
-      if (settings.borderlineBehavior === "hide") {
-        return { verdict: "hidden", reasons: item.heuristicReasons };
-      }
-      return { verdict: "borderline", reasons: item.heuristicReasons };
-    }
-    return { verdict: "show", reasons: [] };
+    return BoothSlopJudgment.resolveDisplay(judgmentInput(item));
   }
 
   // The filter-off gate (v0.2.1): nothing may hide while the filter is
@@ -245,6 +321,7 @@
         restoreItem(item.data.id);
       });
       row.appendChild(btn);
+      row.appendChild(makeVoteRow(item));
       item.el.insertBefore(row, item.el.firstChild);
       item.collapsedRow = row;
     }
@@ -252,6 +329,7 @@
     labelEl.textContent =
       "非表示： " + (item.reasons[0] || "AISLOP判定") + " — 「" + item.data.title + "」";
     labelEl.title = (item.reasons || []).join("\n");
+    updateVoteButtons(item);
   }
 
   function removeCollapsedRow(item) {
@@ -263,7 +341,7 @@
   }
 
   function hideCard(item) {
-    if (settings.hideStyle === "remove") {
+    if (settings.hideStyle === "remove" || settings.hideStyle === "bottom") {
       item.el.style.display = "none";
       removeCollapsedRow(item);
     } else {
@@ -283,6 +361,57 @@
     // from an earlier borderline verdict (v0.2.1).
     var badge = item.el.querySelector(".booth-slop-badge");
     if (badge) badge.remove();
+    // Manual-hide buttons live on shown cards only, and only while the
+    // filter is on (OFF = natural page, no buttons — v0.3.0). A collapsed
+    // card hides its children by CSS, so no separate removal is needed
+    // for hidden cards; restoring one re-attaches the buttons here.
+    if (settings.enabled) { attachHideButtons(item); showVotes(item); }
+    else { removeHideButtons(item); removeVotes(item); }
+  }
+
+  // v0.3.0: the per-card "隠す" / "このショップを隠す" buttons. They are
+  // appended once per card (guarded by item.hideBtn) and removed when the
+  // filter is off or the card node is replaced (rebind resets hideBtn).
+  function attachHideButtons(item) {
+    if (item.hideBtn) return;
+    var wrap = document.createElement("div");
+    wrap.className = "booth-slop-manual";
+    var hideBtn = document.createElement("button");
+    hideBtn.type = "button";
+    hideBtn.className = "booth-slop-hide-btn";
+    hideBtn.textContent = "隠す";
+    hideBtn.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      manualHideItem(item.data.id);
+    });
+    wrap.appendChild(hideBtn);
+    var shopBtn = document.createElement("button");
+    shopBtn.type = "button";
+    shopBtn.className = "booth-slop-hide-btn";
+    shopBtn.textContent = "このショップを隠す";
+    shopBtn.disabled = !item.data.shopKey;
+    if (shopBtn.disabled) shopBtn.title = "ショップの識別子が取得できません";
+    shopBtn.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      blockShop(item.data);
+    });
+    wrap.appendChild(shopBtn);
+    item.el.appendChild(wrap);
+    item.hideBtn = wrap;
+  }
+
+  function removeHideButtons(item) {
+    if (item.hideBtn) {
+      item.hideBtn.remove();
+      item.hideBtn = null;
+    }
+  }
+
+  function escAttr(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   }
 
   function markBorderline(item) {
@@ -296,15 +425,21 @@
   }
 
   function restoreItem(id) {
-    userShown.add(id);
-    saveUserShown();
-    var item = seen.get(id);
-    if (item) {
-      item.verdict = "show";
-      item.reasons = [];
-      showCard(item);
-    }
-    renderPanel();
+    var item=seen.get(id);
+    if(item)sendManual({ action: "restore", id: id, shopKey:item.data.shopKey });
+  }
+
+  function manualHideItem(id) {
+    if (seen.has(id)) sendManual({ action: "hide", id: id });
+  }
+
+  function blockShop(data) {
+    if (!data || !BoothSlopShopPolicy.isShopKey(data.shopKey)) return;
+    var ids = [];
+    seen.forEach(function (item) {
+      if (item.data.shopKey === data.shopKey && item.verdict !== "hidden") ids.push(item.data.id);
+    });
+    sendManual({ action:"block", shopKey:data.shopKey, shopName:data.shop, ids:ids });
   }
 
   function collectNewCards() {
@@ -316,25 +451,32 @@
     seen.forEach(function (item, id) {
       if (item.el && !item.el.isConnected) seen.delete(id);
     });
-    document.querySelectorAll(CARD_SEL).forEach(function (el) {
+    findListContainer().querySelectorAll(CARD_SEL).forEach(function (el) {
+      if(el.closest("#booth-slop-hidden-section,#"+PANEL_ID))return;
       var data = extractCard(el);
       if (!data.id || !data.title) return;
       var existing = seen.get(data.id);
       if (existing) {
+        if (["shopKey","shop","title","price","category"].some(function(key){return existing.data[key]!==data[key];})) {
+          existing.data=data; fresh.push(data);
+          removeHideButtons(existing);
+        }
         if (existing.el !== el) {
           // Same product, new DOM node (BOOTH replaced the card): rebind
           // and re-apply the stored verdict to the new element.
           existing.el = el;
           existing.collapsedRow = null;
+          existing.hideBtn = null;
+          existing.voteWrap = null;
           refreshItem(existing);
         }
         return;
       }
       seen.set(data.id, {
         el: el, data: data,
-        heuristicVerdict: "show", heuristicReasons: [],
+        heuristicVerdict: "show", heuristicReasons: [], burst: false, burstReasons: [],
         modelVerdict: null, verdict: "show", reasons: [],
-        collapsedRow: null,
+        collapsedRow: null, hideBtn: null, voteWrap: null,
       });
       fresh.push(data);
     });
@@ -346,67 +488,147 @@
     seen.forEach(function (item) { all.push(item.data); });
     if (!all.length) return;
     var verdicts = BoothSlopRules.judgeAll(all, { rules: settings.rules });
-    if (settings.rules.r6) {
-      verdicts = BoothSlopRules.applyR6(all, verdicts, settings.r6Threshold);
-    }
-    verdicts.forEach(function (v) {
+    // Count new distinct products in a rolling 60-card window. Once the
+    // threshold is reached, latch that shop only for this list generation.
+    occupancy.observe(listGeneration, all, settings.r6Threshold);
+    verdicts.forEach(function (v, i) {
       var item = seen.get(v.id);
       if (!item) return;
       item.heuristicVerdict = v.verdict;
       item.heuristicReasons = v.reasons || [];
+      item.burst = Boolean(settings.rules.r6 && occupancy.isSuppressed(item.data.shopKey));
+      item.burstReasons = item.burst ? ["R6 一覧の占有（検出時）：同一ショップが直近60商品以内に" + occupancy.triggerCount(item.data.shopKey) + "件"] : [];
       refreshItem(item);
     });
   }
 
+  // The input fingerprint covers the facts sent to the model, including
+  // page-dependent counts. Keep request snapshots immutable even when
+  // computePageContext mutates the live card object.
+  function modelInputKey(d){
+    return JSON.stringify([d.id,d.title,d.shop,d.shopKey,d.price,d.category,d.pageShopCount,d.pageSameTitleCount]);
+  }
+  function batchCurrent(rec){
+    if(rec.generation!==listGeneration)return false;
+    return rec.input.every(function(d){
+      var item=seen.get(d.id);
+      return !!item&&modelInputKey(item.data)===d.key;
+    });
+  }
+  function dropBatch(rec){
+    modelBatches.delete(rec.token);
+    rec.input.forEach(function(d){
+      if(modelPending.get(d.id)===rec.token)modelPending.delete(d.id);
+      var item=seen.get(d.id);
+      if(item&&item.modelVerdict&&item.modelVerdict.batchToken===rec.token)item.modelVerdict=null;
+    });
+  }
+  function validateBatches(){
+    modelBatches.forEach(function(rec){if(!batchCurrent(rec))dropBatch(rec);});
+  }
+  function cancelPending(){
+    modelEpoch++;
+    modelBatches.forEach(function(rec){if(rec.pending)dropBatch(rec);});
+    modelPending.clear();
+  }
+  function resetModels(){
+    modelEpoch++;
+    modelPending.clear();modelBatches.clear();
+    seen.forEach(function(item){item.modelVerdict=null;});
+  }
   function requestModel(items) {
     if (!items.length) return;
-    // The backend in use when the request is sent decides whether the
-    // confidence gate applies to the answers (System One: gated, chat:
-    // ungated — chat backends report no confidence). Recorded per verdict
-    // below; a later backend switch does not rewrite verdicts already
-    // received.
-    var backendAtSend = settings.backend;
-    items.forEach(function (d) { modelPending.add(d.id); });
+    var batch=items.map(function(d){return Object.assign({},d);});
+    var rec={token:++modelRequestSerial,epoch:modelEpoch,generation:listGeneration,backend:settings.backend,
+      input:batch.map(function(d){return {id:d.id,key:modelInputKey(d)};}),pending:true};
+    modelBatches.set(rec.token,rec);
+    batch.forEach(function(d){modelPending.set(d.id,rec.token);});
     chrome.runtime.sendMessage(
-      { type: "judgeModel", items: items },
-      function (resp) {
-        items.forEach(function (d) { modelPending.delete(d.id); });
-        if (!resp) {
-          // The background did not answer at all (e.g. the service worker
-          // died): surface it instead of silently dropping the batch.
-          lastModelError = "モデルからの応答がありませんでした" +
-            (chrome.runtime.lastError ? "（" + chrome.runtime.lastError.message + "）" : "");
-          renderPanel();
+      {type:"judgeModel",items:batch},
+      function(resp){
+        // A synchronous page pass observes mutations made before the
+        // debounced observer ran. It may invalidate this exact request.
+        if(rec.epoch!==modelEpoch||!modelBatches.has(rec.token)||!settings.enabled)return;
+        processPage(false);
+        if(rec.epoch!==modelEpoch||!modelBatches.has(rec.token)||!batchCurrent(rec)){
+          if(settings.enabled)processPage(true);
           return;
         }
-        // Batch failures must reach the user (v0.2.1): the background now
-        // returns resp.errors (one line per failed batch). The last error
-        // stays visible until a later call fully succeeds or the user
-        // dismisses it from the panel.
-        if (resp.error) {
-          lastModelError = resp.error;
-        } else if (resp.errors && resp.errors.length) {
-          lastModelError = resp.errors.join(" / ");
-        } else {
-          lastModelError = "";
+        rec.pending=false;
+        rec.input.forEach(function(d){if(modelPending.get(d.id)===rec.token)modelPending.delete(d.id);});
+        if(!resp){
+          dropBatch(rec);
+          lastModelError="モデルからの応答がありませんでした"+(chrome.runtime.lastError?"（"+chrome.runtime.lastError.message+"）":"");
+          renderPanel();return;
         }
-        (resp.verdicts || []).forEach(function (v) {
-          var item = seen.get(v.id);
-          if (!item || userShown.has(v.id)) return;
-          item.modelVerdict = {
-            verdict: v.verdict,
-            confidence: typeof v.confidence === "number" ? v.confidence : null,
-            reason: v.reason || "",
-            gated: backendAtSend !== "chat",
-          };
+        if(resp.stale){dropBatch(rec);renderPanel();schedulePagePass();return;}
+        if(resp.error)lastModelError=resp.error;
+        else if(resp.errors&&resp.errors.length)lastModelError=resp.errors.join(" / ");
+        else lastModelError="";
+        var accepted=0, allowed=new Set(rec.input.map(function(d){return d.id;}));
+        withCatalogAnchor(function(){
+        (resp.verdicts||[]).forEach(function(v){
+          var item=seen.get(String(v.id));
+          if(!item||!allowed.has(String(v.id))||userShown.has(String(v.id)))return;
+          if(["hidden","borderline","show"].indexOf(v.verdict)===-1)return;
+          item.modelVerdict={verdict:v.verdict,confidence:typeof v.confidence==="number"?v.confidence:null,
+            reason:v.reason||"",gated:rec.backend!=="chat",batchToken:rec.token};
+          accepted++;
           refreshItem(item);
         });
+        if(!accepted)dropBatch(rec);
         renderPanel();
+        });
       }
     );
   }
+  function rejudgeModels(){
+    if(rejudgeWaiting)return;
+    rejudgeWaiting=true;resetModels();processPage(false,true);
+    chrome.runtime.sendMessage({type:"clearCache"},function(resp){
+      rejudgeWaiting=false;
+      if(!resp||!resp.ok){lastModelError="キャッシュを削除できませんでした";renderPanel();return;}
+      modelFenceError=false;
+      if(resp.revision){ownClearRevisions.add(resp.revision);if(ownClearRevisions.size>32)ownClearRevisions.delete(ownClearRevisions.values().next().value);}
+      processPage(true,true);
+    });
+  }
+
+  // Preserve the user's visible product, not absolute scrollY, during a
+  // synchronous filter batch. Native scroll anchoring may already compensate;
+  // measure the residual after layout and correct only if a card survives.
+  function withCatalogAnchor(work){
+    if(settings.hideStyle!=="bottom"||!settings.enabled||window.scrollY<=0)return work();
+    var candidates=[];
+    seen.forEach(function(item){
+      if(!item.el.isConnected||item.el.style.display==="none")return;
+      var r=item.el.getBoundingClientRect();
+      if(r.height>0&&r.bottom>0&&r.top<window.innerHeight)candidates.push({el:item.el,top:r.top});
+    });
+    candidates.sort(function(a,b){return Math.abs(a.top)-Math.abs(b.top);});
+    var result=work();
+    for(var i=0;i<candidates.length;i++){
+      var a=candidates[i];
+      if(!a.el.isConnected||a.el.style.display==="none")continue;
+      var r=a.el.getBoundingClientRect();
+      if(r.height<=0)continue;
+      var delta=r.top-a.top;
+      if(Math.abs(delta)>1)window.scrollBy({top:delta,left:0,behavior:"instant"});
+      break;
+    }
+    return result;
+  }
 
   function processPage(llmPass, forceRefresh) {
+    return withCatalogAnchor(function(){return processPageCore(llmPass,forceRefresh);});
+  }
+  function processPageCore(llmPass, forceRefresh) {
+    var nextGeneration = BoothSlopShopPolicy.generationKey(location.href);
+    if (nextGeneration !== listGeneration) {
+      listGeneration = nextGeneration; forceRefresh = true;
+      resetModels();
+      seen.forEach(function(item){item.burst=false;item.burstReasons=[];});
+    }
     var countBefore = seen.size;
     var fresh = collectNewCards();
     if (!settings.enabled) {
@@ -422,23 +644,18 @@
     // list itself is unchanged. Cached/pending model results remain intact.
     if (forceRefresh || fresh.length || seen.size !== countBefore) {
       computePageContext();
+      validateBatches();
       judgeHeuristicAll();
     }
-    if (!llmPass || !modelConfigured || settings.mode === "heuristic") {
+    if (!llmPass || rejudgeWaiting || modelFencePending || modelFenceError || settingsReloading || !modelConfigured || settings.mode === "heuristic") {
       renderPanel();
       return;
     }
-    // Progressive per batch: send the items that just appeared (and only
-    // those) now; a batch's verdicts hide their cards when the batch
-    // arrives. Items already sent, or already model-judged, are not re-sent.
+    // The pure routing policy excludes manually decided or occupied-shop
+    // cards and reuses valid model results when they become eligible again.
     var toJudge = [];
     seen.forEach(function (item) {
-      if (item.modelVerdict || modelPending.has(item.data.id)) return;
-      if (settings.mode === "llm") {
-        if (item.heuristicVerdict !== "hidden") toJudge.push(item.data);
-      } else if (settings.mode === "hybrid") {
-        if (item.heuristicVerdict === "borderline") toJudge.push(item.data);
-      }
+      if (BoothSlopJudgment.shouldRequestModel(judgmentInput(item))) toJudge.push(item.data);
     });
     if (toJudge.length) requestModel(toJudge);
     renderPanel();
@@ -452,8 +669,24 @@
     settings.enabled = on;
     chrome.storage.sync.set({ enabled: on });
     if (on) {
+      // v0.2.2: force a full re-judge on re-enable — processPage only
+      // re-judges on fresh cards, a changed card set, or forceRefresh,
+      // so without this the page would stay unfiltered after OFF -> ON
+      // until a new card appeared, including items hidden by hand (v0.3.0).
       processPage(true, true);
     } else {
+      cancelPending();
+      // The page epoch alone cannot fence a shared worker flight. Keep model
+      // requests paused until the worker acknowledges the OFF transition.
+      if(modelConfigured&&settings.mode!=="heuristic"){
+        modelFencePending++;
+        chrome.runtime.sendMessage({type:"invalidateModelFlights"},function(resp){
+          modelFencePending--;
+          modelFenceError=!resp||!resp.ok;
+          if(modelFenceError){lastModelError="モデル判定の停止を確認できませんでした。再判定してください。";renderPanel();return;}
+          if(settings.enabled)processPage(true,true);
+        });
+      }
       seen.forEach(function (item) {
         item.verdict = "show";
         item.reasons = [];
@@ -469,7 +702,7 @@
     var hidden = 0;
     var borderline = 0;
     seen.forEach(function (item) {
-      if (item.verdict === "hidden" && !userShown.has(item.data.id)) hidden++;
+      if (item.verdict === "hidden") hidden++;
       if (item.verdict === "borderline") borderline++;
     });
     return { total: seen.size, hidden: hidden, borderline: borderline };
@@ -477,18 +710,58 @@
 
   function backendLabel() {
     if (settings.backend === "jev") return "Jev";
-    if (settings.backend === "laya") return "Laya（実験的）";
+    if (settings.backend === "laya") return BoothSlopJudgment.isPersonal(settings) ? "個人Laya" : "Laya（実験的）";
     if (settings.backend === "chat") return "LLM";
     return "ヒューリスティック";
   }
 
   function ensurePanel() {
-    var panel = document.getElementById(PANEL_ID);
-    if (panel) return { panel: panel, created: false };
-    panel = document.createElement("div");
-    panel.id = PANEL_ID;
-    document.body.appendChild(panel);
-    return { panel: panel, created: true };
+    var panel=document.getElementById(PANEL_ID),created=!panel;
+    if(created){panel=document.createElement("div");panel.id=PANEL_ID;}
+    var list=findListContainer(),docked=settings.hideStyle==="bottom"&&list!==document.body&&!!list.parentElement;
+    panel.classList.toggle("booth-slop-docked",docked);
+    if(docked){
+      if(panel.nextElementSibling!==list)list.parentElement.insertBefore(panel,list);
+    }else if(panel.parentElement!==document.body)document.body.appendChild(panel);
+    return {panel:panel,created:created};
+  }
+
+  // The native catalog retains its original card nodes and order. The
+  // archive contains only our separate summaries, outside the observed
+  // list, so in-flow cards pack without fake/reinserted native listings.
+  var archiveSignature=null;
+  function removeArchive(){
+    var archive=document.getElementById("booth-slop-hidden-section");
+    if(archive)archive.hidden=true;
+    archiveSignature=null;
+  }
+  function renderHiddenSection(items){
+    if(settings.hideStyle!=="bottom"||!settings.enabled||!items.length){removeArchive();return;}
+    var list=findListContainer();
+    if(list===document.body||!list.parentElement){removeArchive();return;}
+    var archive=document.getElementById("booth-slop-hidden-section"),created=!archive;
+    if(created){
+      archive=document.createElement("details");
+      archive.id="booth-slop-hidden-section";
+      archive.appendChild(document.createElement("summary"));
+      var rows=document.createElement("div");rows.className="booth-slop-archive-rows";archive.appendChild(rows);
+    }
+    if(archive.previousElementSibling!==list)list.insertAdjacentElement("afterend",archive);
+    archive.hidden=false;
+    var sig=JSON.stringify(items.map(function(item){return [item.data.id,item.data.title,item.data.shop,item.reasons,(preferenceVotes[item.data.id]||{}).choice];}));
+    if(!created&&sig===archiveSignature)return;
+    archiveSignature=sig;
+    archive.querySelector("summary").textContent="非表示の商品（"+items.length+"件）";
+    var rows=archive.querySelector(".booth-slop-archive-rows"),frag=document.createDocumentFragment();
+    items.forEach(function(item){
+      var row=document.createElement("div");row.className="booth-slop-archive-row";
+      var name=document.createElement("a");name.href="https://booth.pm/ja/items/"+encodeURIComponent(item.data.id);name.target="_blank";name.rel="noopener";name.textContent=item.data.title;
+      var why=document.createElement("p");why.className="booth-slop-archive-reason";why.textContent=(item.reasons||[]).join(" / ");
+      var b=document.createElement("button");b.type="button";b.className="booth-slop-btn";b.setAttribute("data-act","unhide");b.setAttribute("data-id",item.data.id);b.textContent="戻す";
+      var votes=makeVoteRow(item);votes.querySelectorAll("[data-choice]").forEach(function(btn){btn.setAttribute("aria-pressed",String((preferenceVotes[item.data.id]||{}).choice===btn.getAttribute("data-choice")));});
+      row.append(name,why,b,votes);frag.appendChild(row);
+    });
+    rows.replaceChildren(frag);bindPanel(rows);
   }
 
   // The panel is re-rendered only when what it shows actually changes
@@ -502,6 +775,7 @@
     var panel = found.panel;
     var c = counts();
     if (!settings.enabled) {
+      removeArchive();
       var offSig = JSON.stringify(["off", settings.enabled]);
       if (!found.created && offSig === lastPanelSignature) return;
       lastPanelSignature = offSig;
@@ -514,22 +788,25 @@
     }
     var hiddenItems = [];
     seen.forEach(function (item) {
-      if (item.verdict === "hidden" && !userShown.has(item.data.id)) {
+      if (item.verdict === "hidden") {
         hiddenItems.push(item);
       }
     });
+    renderHiddenSection(hiddenItems);
     var signature = JSON.stringify([
-      c.total, c.hidden, c.borderline,
+      settings.hideStyle,c.total, c.hidden, c.borderline,
       settings.mode, settings.backend, modelConfigured, lastModelError,
       panelListOpen, settings.panelVerbosity, userShown.size,
+      Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
+      Object.keys(preferenceVotes).length, preferenceMessage, preferenceBusy,
       hiddenItems.map(function (item) {
-        return item.data.id + "=" + (item.reasons || []).join("|");
+        return item.data.id + "=" + (item.reasons || []).join("|") + "|" + (preferenceVotes[item.data.id] || {}).choice;
       }).join(","),
     ]);
     if (!found.created && signature === lastPanelSignature) return;
     lastPanelSignature = signature;
     var listHtml = "";
-    if (panelListOpen && hiddenItems.length) {
+    if (settings.hideStyle!=="bottom" && panelListOpen && hiddenItems.length) {
       listHtml =
         '<div class="booth-slop-list">' +
         hiddenItems
@@ -544,6 +821,10 @@
               '<a href="https://booth.pm/ja/items/' + item.data.id + '" target="_blank" rel="noopener">' + title + "</a>" +
               reason +
               '<button class="booth-slop-btn" data-act="unhide" data-id="' + item.data.id + '">表示する</button>' +
+              (item.data.shopKey ? ' <button class="booth-slop-btn" data-act="blockShop" data-id="' + escAttr(item.data.id) + '">このショップを隠す</button>' : '') +
+              '<div class="booth-slop-preference" role="group" aria-label="この商品への好み">' + PREFERENCE_CHOICES.map(function (pair) {
+                return '<button class="booth-slop-vote" data-act="vote" data-id="' + escAttr(item.data.id) + '" data-choice="' + pair[0] + '" aria-pressed="' + String((preferenceVotes[item.data.id] || {}).choice === pair[0]) + '">' + pair[1] + '</button>';
+              }).join("") + '</div>' +
               "</div>"
             );
           })
@@ -552,20 +833,26 @@
     }
     var modeNote = settings.mode === "heuristic"
       ? "（ヒューリスティック）"
-      : "（" + settings.mode + "・" + backendLabel() + (modelConfigured ? "" : "：未設定") + "）";
+      : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelConfigured ? "" : "：未設定") + "）";
+    var blockedCount = Object.keys(blockedShopKeys).length;
     panel.innerHTML =
       '<div class="booth-slop-head"><span>BOOTH AISLOPフィルター</span>' +
       '<button class="booth-slop-btn" data-act="toggle">ON → OFF</button></div>' +
       '<div class="booth-slop-sub">' +
       c.total + "件中 " + c.hidden + "件非表示・" + c.borderline + "件要確認" + modeNote +
+      (blockedCount ? "・ブロック中のショップ " + blockedCount + "件" : "") +
+      (Object.keys(blockedShops).length ? "・旧表示名の登録 " + Object.keys(blockedShops).length + "件（未適用・設定で確認）" : "") +
       (lastModelError
         ? '<br><span class="booth-slop-err">' + lastModelError.replace(/</g, "&lt;") + "</span>" +
           ' <button class="booth-slop-btn" data-act="dismissError">閉じる</button>'
         : "") +
       "</div>" +
+      '<div class="booth-slop-sub">好みの投票 ' + Object.keys(preferenceVotes).length + '件 ' +
+      '<button class="booth-slop-btn" data-act="applyPreferences"' + (preferenceBusy ? ' disabled' : '') + '>好みを反映</button>' +
+      (preferenceMessage ? '<div role="status">' + escAttr(preferenceMessage) + '</div>' : '') + '</div>' +
       (c.hidden
         ? '<button class="booth-slop-btn" data-act="list">' +
-          (panelListOpen ? "非表示を閉じる" : "非表示を見る（" + c.hidden + "件）") +
+          (settings.hideStyle==="bottom"?"非表示一覧へ（"+c.hidden+"件）":panelListOpen ? "非表示を閉じる" : "非表示を見る（" + c.hidden + "件）") +
           "</button>"
         : "") +
       (modelConfigured && settings.mode !== "heuristic"
@@ -585,25 +872,30 @@
         if (act === "toggle") {
           setEnabledState(!settings.enabled);
         } else if (act === "list") {
-          panelListOpen = !panelListOpen;
-          renderPanel();
+          if(settings.hideStyle==="bottom"){
+            var archive=document.getElementById("booth-slop-hidden-section");
+            if(archive){archive.open=true;archive.scrollIntoView({block:"start"});archive.querySelector("summary").focus();}
+          }else{panelListOpen = !panelListOpen;renderPanel();}
         } else if (act === "unhide") {
           restoreItem(btn.getAttribute("data-id"));
+        } else if (act === "vote") {
+          var item = seen.get(btn.getAttribute("data-id"));
+          if (item) vote(item, btn.getAttribute("data-choice"));
+        } else if (act === "applyPreferences") {
+          applyPreferences();
+        } else if (act === "blockShop") {
+          var selectedShopCard = seen.get(btn.getAttribute("data-id"));
+          if (selectedShopCard) blockShop(selectedShopCard.data);
         } else if (act === "dismissError") {
           lastModelError = "";
           renderPanel();
         } else if (act === "clearShown") {
           // Forget all restores: the items are judged again on the next
           // processPage and hidden again if they still qualify.
-          userShown.clear();
-          saveUserShown();
-          processPage(true, true);
+          // (v0.2.2: force the re-judge now, not on the next new card.)
+          sendManual({ action: "clearShown" });
         } else if (act === "rejudge") {
-          chrome.runtime.sendMessage({ type: "clearCache" }, function () {
-            seen.forEach(function (item) { item.modelVerdict = null; });
-            modelPending.clear();
-            processPage(true);
-          });
+          rejudgeModels();
         }
       });
     });
@@ -621,6 +913,7 @@
   // the extension's own row/badge insertions carry no cards and are
   // ignored. The 400 ms debounce is kept as a second layer.
   function findListContainer() {
+    if(observedTarget && observedTarget!==document.body && observedTarget.isConnected)return observedTarget;
     var first = document.querySelector(CARD_SEL);
     if (first && first.closest) {
       var col = first.closest("div.market-items");
@@ -632,6 +925,12 @@
   }
 
   function mutationTouchesCards(m) {
+    var target=m.target && (m.target.nodeType===1?m.target:m.target.parentElement);
+    var fields=".item-card__title-anchor--multiline,.item-card__shop-name,.price,.item-card__category-anchor";
+    if(target&&target.closest&&target.closest(CARD_SEL)){
+      if(m.type==="attributes"&&(target.matches(CARD_SEL)||target.matches(".item-card__shop-name-anchor")))return true;
+      if(target.closest(fields))return true;
+    }
     var nodes = [];
     var i;
     if (m.addedNodes) for (i = 0; i < m.addedNodes.length; i++) nodes.push(m.addedNodes[i]);
@@ -645,6 +944,7 @@
   }
 
   var observer = null;
+  var replacementObserver = null;
   var observedTarget = null;
   var observeTimer = null;
 
@@ -655,7 +955,11 @@
       if (mutationTouchesCards(mutations[i])) { relevant = true; break; }
     }
     if (!relevant) return;
-    if (observeTimer) return;
+    schedulePagePass();
+  }
+
+  function schedulePagePass() {
+    if (!settings.enabled || observeTimer) return;
     observeTimer = setTimeout(function () {
       observeTimer = null;
       if (!settings.enabled) return;
@@ -668,12 +972,21 @@
     if (observer && observedTarget === target) return;
     if (observer) observer.disconnect();
     observer = new MutationObserver(onMutations);
-    observer.observe(target, { childList: true, subtree: true });
+    observer.observe(target, { childList: true, subtree: true, characterData:true, attributes:true, attributeFilter:["data-product-id","data-product-brand","href"] });
     observedTarget = target;
   }
 
   function observe() {
     ensureObserver();
+    // The narrow list observer cannot see a parent replacing its target.
+    // One O(1) connectivity check per body mutation batch is sufficient;
+    // it does not scan unrelated DOM or the extension's own badges.
+    if (!replacementObserver) {
+      replacementObserver = new MutationObserver(function () {
+        if (observedTarget && !observedTarget.isConnected) schedulePagePass();
+      });
+      replacementObserver.observe(document.body, {childList:true,subtree:true});
+    }
   }
 
   // ---- messages from popup / background ----
@@ -687,15 +1000,14 @@
         borderline: c.borderline,
         enabled: settings.enabled,
         mode: settings.mode,
+        modeLabel: BoothSlopJudgment.modeLabel(settings.mode),
         backend: settings.backend,
         modelConfigured: modelConfigured,
+        manualLabels: Object.keys(manualLabels).length,
+        blockedShops: Object.keys(blockedShopKeys).length,
       });
     } else if (msg.type === "rejudgeLLM") {
-      chrome.runtime.sendMessage({ type: "clearCache" }, function () {
-        seen.forEach(function (item) { item.modelVerdict = null; });
-        modelPending.clear();
-        processPage(true);
-      });
+      rejudgeModels();
       sendResponse({ ok: true });
     } else if (msg.type === "setEnabled") {
       setEnabledState(!!msg.enabled);
@@ -706,9 +1018,42 @@
 
   // ---- init ----
 
+  function relevantChange(changes,keys){
+    return keys.some(function(k){return changes[k]&&JSON.stringify(changes[k].oldValue)!==JSON.stringify(changes[k].newValue);});
+  }
+  function reloadSettings(){
+    settingsReloadRequested=true;
+    if(settingsReloading)return;
+    settingsReloading=true;
+    function next(){
+      settingsReloadRequested=false;
+      loadSettings().then(function(){
+        if(settingsReloadRequested){next();return;}
+        settingsReloading=false;
+        if(!settings.enabled)seen.forEach(refreshItem);
+        processPage(true,true);
+      });
+    }
+    next();
+  }
   loadSettings().then(function () {
+    if (chrome.storage.onChanged) chrome.storage.onChanged.addListener(function (changes, area) {
+      var configChanged=area==="sync"&&relevantChange(changes,["mode","backend","jevBaseUrl","jevModel","layaBaseUrl","layaModel","llmBaseUrl","llmModel"]);
+      var credentialChanged=area==="local"&&relevantChange(changes,["jevApiKey","llmApiKey","preferenceToken"]);
+      var visualChanged=area==="sync"&&relevantChange(changes,["rules","r6Threshold","borderlineBehavior","hideStyle","panelVerbosity","autoHideConfidence","modelHidePolicy"]);
+      var enabledChanged=area==="sync"&&changes.enabled&&Boolean(changes.enabled.newValue)!==settings.enabled;
+      if(configChanged||credentialChanged)resetModels();
+      if(enabledChanged){settings.enabled=changes.enabled.newValue!==false;if(!settings.enabled){cancelPending();seen.forEach(refreshItem);}}
+      if(configChanged||credentialChanged||visualChanged||enabledChanged)reloadSettings();
+      if(area==="local"&&changes.verdictCacheRevision){
+        var revision=changes.verdictCacheRevision.newValue;
+        if(!revision||revision.reason!=="config"){if(!revision||!ownClearRevisions.has(revision.id)){resetModels();processPage(false,true);}}
+      }
+      refreshManualState(changes, area);
+    });
     processPage(true);
     observe();
+    window.addEventListener("popstate", function(){setTimeout(function(){processPage(true,true);},400);});
     // Re-run once after load in case cards render late. processPage
     // itself gates on settings.enabled, so this is a no-op while off.
     setTimeout(function () { processPage(true); }, 1500);

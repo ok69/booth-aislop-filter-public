@@ -93,11 +93,12 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
 }
 .booth-slop-collapsed-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   width: 100%;
   box-sizing: border-box;
-  padding: 6px 10px;
+  padding: 6px;
   background: #f4f4f5;
   border: 1px dashed #d4d4d8;
   border-radius: 8px;
@@ -107,7 +108,7 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
   color: #71717a;
 }
 .booth-slop-collapsed-label {
-  flex: 1;
+  flex: 1 0 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -127,3 +128,59 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
 .booth-slop-collapsed-row .booth-slop-btn:hover {
   background: #e4e4e7;
 }
+
+/* v0.3.0: per-card manual-hide buttons ("隠す" / "このショップを隠す").
+   A small unobtrusive row appended to the end of a shown card, only
+   while the filter is on. A collapsed card hides all its children
+   except the collapsed row by the rule above, so the buttons vanish
+   together with the card. */
+.booth-slop-manual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.booth-slop-hide-btn {
+  background: #fff;
+  color: #52525b;
+  border: 1px solid #d4d4d8;
+  border-radius: 6px;
+  padding: 1px 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.booth-slop-hide-btn:hover {
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+/* Explicit preference feedback: visually separate from BOOTH's own like. */
+.booth-slop-preference { display:flex; flex-wrap:wrap; gap:3px; margin:4px 0; width:100%; box-sizing:border-box; }
+.booth-slop-collapsed-row > .booth-slop-preference { flex:1 0 100%; margin:0; }
+.booth-slop-vote { font:inherit; font-size:11px; min-height:24px; color:#52525b; background:#fff; border:1px solid #d4d4d8; border-radius:5px; padding:2px 3px; cursor:pointer; white-space:nowrap; }
+.booth-slop-vote[aria-pressed="true"] { background:#fef3c7; color:#3f3f46; border-color:#a16207; font-weight:bold; }
+.booth-slop-vote:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+
+
+/* The packed catalog mode keeps both controls and archive out of the
+   native BOOTH card grid and does not overlay product imagery. */
+#booth-slop-panel.booth-slop-docked {
+  position: static; width: auto; min-width: 0; max-width: 100%;
+  grid-column: 1 / -1; flex: 0 0 100%;
+  margin: 10px 0; box-sizing: border-box; box-shadow: none;
+}
+#booth-slop-hidden-section {
+  width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+  grid-column: 1 / -1; flex: 0 0 100%;
+  margin: 16px 0; padding: 12px;
+  border: 1px solid #d4d4d8; border-radius: 8px; background: #fafafa;
+  color: #18181b; font: 14px/1.5 system-ui,sans-serif;
+}
+#booth-slop-hidden-section > summary { cursor: pointer; font-weight: 650; min-height: 38px; }
+#booth-slop-hidden-section .booth-slop-archive-rows { display: grid; gap: 8px; }
+#booth-slop-hidden-section .booth-slop-archive-row { min-width:0; border-top: 1px solid #d4d4d8; padding: 8px 0; }
+#booth-slop-hidden-section .booth-slop-archive-row a { color: #1d4ed8; overflow-wrap: anywhere; }
+#booth-slop-hidden-section .booth-slop-archive-reason { margin: 3px 0; color: #52525b; overflow-wrap: anywhere; }
+#booth-slop-hidden-section .booth-slop-btn { border: 1px solid #d4d4d8; padding: 4px 10px; background:#fff; color:#18181b; border-radius:6px; cursor:pointer; }

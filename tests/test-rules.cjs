@@ -13,5 +13,5 @@ T('all rules disabled',()=>A.equal(v([item(1,'Vol.1 48点 無料お試し')],{ru
 T('unknown model confidence',()=>A.equal(B.parseSystemOneAnswer('hide').confidence,null));
 T('model probabilities fallback',()=>A.equal(B.parseSystemOneAnswer({choice:'hide',probabilities:{hide:.75}}).confidence,.75));
 T('malformed model answer fail open',()=>A.equal(B.systemOneVerdicts([item(1,'title')],{answers:{item_1:{choice:'other'}}},'test')[0].verdict,'show'));
-T('cache version and TTL',()=>{let key=B.cacheKey('jev','model','1');let data={[key]:{ts:Date.now()},['jev|model|v2|2']:{ts:Date.now()},[B.cacheKey('jev','model','3')]:{ts:Date.now()-86400001}};A.deepEqual(Object.keys(B.pruneCache(data,86400000)),[key])});
+T('cache version and TTL',()=>{let key=B.cacheKey('digest','1');let data={[key]:{ts:Date.now()},['jev|model|v2|2']:{ts:Date.now()},['jev|model|v3|4']:{ts:Date.now()},[B.cacheKey('digest','3')]:{ts:Date.now()-86400001}};A.deepEqual(Object.keys(B.pruneCache(data,86400000)),[key])});
 console.log(JSON.stringify({tests:out,passed:out.filter(x=>x.pass).length,total:out.length},null,2));process.exitCode=out.some(x=>!x.pass)?1:0;

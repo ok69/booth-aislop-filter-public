@@ -26,7 +26,7 @@
     statsEl.innerHTML =
       "<b>" + stats.total + "</b> 件中 <b>" + stats.hidden + "</b> 件非表示・<b>" +
       stats.borderline + "</b> 件要確認<br>" +
-      "モード: " + stats.mode + " ／ バックエンド: " + backendLabel +
+      "モード: " + (stats.modeLabel || stats.mode) + " ／ バックエンド: " + backendLabel +
       " ／ フィルター: " + (stats.enabled ? "ON" : "OFF");
     noteEl.textContent = stats.mode === "heuristic" ? "ヒューリスティックのみ（モデル不使用）"
       : stats.modelConfigured

@@ -1,0 +1,10 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),R=require('../extension/rules.js');
+const item=(id,title,shop='fixture')=>({id:String(id),title,shop});
+const pack=[item(1,'幻想都市の夜景背景モジュラー街並み素材（青い光）'),item(2,'幻想都市の夜景背景モジュラー街並み素材（赤い光）'),item(3,'幻想都市の夜景背景モジュラー街並み素材（緑の光）'),item(4,'古い木製椅子')];
+const run=(items,enabled=true)=>R.judgeAll(items,{rules:{r7:enabled}});
+test('similar-title experimental rule is opt-in, marks only matching subgroup as borderline',()=>{assert.equal(run(pack,false).filter(x=>x.reasons.some(s=>s.startsWith('R7'))).length,0);let a=run(pack);assert.deepEqual(a.map(x=>x.verdict),['borderline','borderline','borderline','show']);assert.ok(a.slice(0,3).every(x=>x.reasons.some(s=>s.startsWith('R7'))));});
+test('matching titles from different shops do not aggregate',()=>{let a=pack.map((x,i)=>({...x,shop:'shop'+i}));assert.ok(run(a).every(x=>x.verdict==='show'));});
+test('fewer than three distinct matching items and short generic names do not flag',()=>{assert.ok(run([pack[0],pack[1],pack[3],item(5,'雨傘')]).every(x=>x.verdict==='show'));assert.ok(run(['赤い靴','青い靴','黒い靴','白い靴'].map((x,i)=>item(i,x))).every(x=>x.verdict==='show'));});
+test('normalization catches half/fullwidth and spacing differences',()=>{let a=[item(1,'ＡｓｓｅｔＳｅｒｉｅｓ：ライトと木製家具セット赤'),item(2,'AssetSeries - ライトと木製家具セット青'),item(3,'Asset Series ライトと木製家具セット緑'),item(4,'Unrelated object')];assert.ok(run(a).slice(0,3).every(x=>x.verdict==='borderline'));});
+test('special shop names are data, not inherited object keys',()=>{let a=Array.from({length:8},(_,i)=>item(i,'part '+i,'__proto__'));let v=R.judgeAll(a);assert.ok(R.applyR6(a,v,8).every(x=>x.verdict==='hidden'));assert.equal(R.applyR6([item(90,'one','constructor')],R.judgeAll([item(90,'one','constructor')]),8)[0].verdict,'show');});

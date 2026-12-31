@@ -7,28 +7,15 @@
 //   judge(items, cfg) -> Promise<[{id, verdict, confidence, reason}]>
 // verdicts use the extension vocabulary: "hidden" | "borderline" | "show".
 //
-//   jev  : TypeSafe Jev, POST {baseUrl}/systemone, batched ~30 Choice
-//          questions per call. Verified 2026-12-31 on the same 60 items:
-//          85.0% agreement with the unverified R1-R5 baseline (agreement,
-//          not accuracy — the baseline has no verified labels), median
-//          510ms/item, ~$0.0018/page. Retries are mandatory: the VM egress
-//          proxy drops connections (up to 4 attempts with backoff were
-//          needed for 60/60).
-//   laya : the same System One shape against a local laya-serve (default
-//          http://127.0.0.1:8000/v1). EXPERIMENTAL — the 2026-12-31
-//          verification found Laya 0.7.1 multilingual unusable on this task
-//          (30.0% agreement, 27 legitimate items over-hidden, Noul almost
-//          always yes, confidence uncalibrated). Offered only because some
-//          users prefer a free local model; it is not the default.
-//   chat : OpenAI-compatible chat completions (Sakana Fugu Max v2, local
-//          Neutrino-2). No confidence is reported, so the auto-hide
-//          confidence threshold does not apply to this backend.
+//   jev: optional hosted System One model.
+//   laya: optional compatible local System One model.
+//   chat: optional OpenAI-compatible API.
+if(typeof importScripts==="function"&&typeof BoothPreferenceIO==="undefined")importScripts("preference-io.js");
+if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")importScripts("endpoint-access.js");
 (function () {
   "use strict";
 
-  // --- Jev / System One question wording, copied verbatim from the verified
-  // test (laya-test/jev-test/judge_jev.py + batch_smoke.py). Do not reword:
-  // the 85.0% agreement was measured with exactly this text.
+  // Jev / System One question wording. Changing this requires a cache version bump.
   var JEV_OPTIONS = ["hide", "borderline", "show"];
   var JEV_INSTRUCTIONS =
     "このBOOTHの3Dモデル商品は、量産型の低品質商品（AISLOP）か？" +
@@ -57,7 +44,7 @@
   // after the logic that produced them changed. The version is part of
   // the cache key; pruneCache drops entries written under any other
   // version. (v0.1/v0.2 wrote unversioned keys, which never match.)
-  var CACHE_VERSION = "v3";
+  var CACHE_VERSION = "v4";
   // Default cache TTL: 24 hours (v0.2.1, was 7 days). BOOTH new arrivals
   // turn over fast — two snapshots an hour apart shared only 11 of 60
   // items — so a week-old verdict is unlikely to be reused and may be
@@ -80,6 +67,139 @@
     });
   }
 
+  // One service worker owns every manual decision. Queue read/modify/write
+  // against current storage, never a tab's page-load snapshot.
+  var manualQueue = Promise.resolve();
+  function manualAction(msg) {
+    var run = manualQueue.then(function () {
+      return new Promise(function (resolve, reject) {
+        chrome.storage.local.get({ userShown: [], manualOverrides: null, manualLabels: {}, blockedShops: {}, blockedShopKeys: {}, preferenceVotes: {} }, function (l) {
+          if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+          // Canonical latest explicit state; legacy arrays/labels are migration inputs only.
+          var overrides = Object.assign(Object.create(null), l.manualOverrides || {});
+          if (!l.manualOverrides) {
+            (l.userShown || []).forEach(function (id) { overrides[id] = {kind:"manual-show",ts:(l.manualLabels && l.manualLabels[id] || {}).ts || 0}; });
+            Object.keys(l.manualLabels || {}).forEach(function (id) {
+              var lb=l.manualLabels[id];
+              if(lb && lb.source==="manual" && lb.verdict==="hidden") overrides[id]={kind:"manual-hide",ts:lb.ts||0};
+            });
+          }
+          var labels = Object.assign(Object.create(null), l.manualLabels || {});
+          var shops = Object.assign(Object.create(null), l.blockedShops || {});
+          var shopKeys = Object.assign(Object.create(null), l.blockedShopKeys || {});
+          var votes = Object.assign(Object.create(null), l.preferenceVotes || {});
+          var ts = Date.now(), outcome={ok:true};
+          function put(id, verdict, source) { labels[id] = { verdict: verdict, source: source, ts: ts }; }
+          function validId(id) { return typeof id === "string" && /^\d+$/.test(id); }
+          // Same canonical hostname grammar as shop-policy.js; no display-name fallback.
+          function validShopKey(key) { return typeof key === "string" && /^(?!www\.)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.booth\.pm$/.test(key); }
+          try {
+            if (msg.action === "hide" && validId(msg.id)) {
+              overrides[msg.id] = {kind:"manual-hide",ts:ts};
+              put(msg.id, "hidden", "manual");
+            } else if (msg.action === "restore" && validId(msg.id)) {
+              overrides[msg.id] = {kind:"manual-show",ts:ts,shopKey:validShopKey(msg.shopKey)?msg.shopKey:""};
+              put(msg.id, "show", "manual-restore");
+            } else if (msg.action === "block" && validShopKey(msg.shopKey) && Array.isArray(msg.ids)) {
+              shopKeys[msg.shopKey] = {name:String(msg.shopName || msg.shopKey).slice(0,300),ts:ts};
+              // Revoke old restored exceptions even if the product is on
+              // another page. Only currently visible candidates get labels.
+              Object.keys(overrides).forEach(function(id){
+                var o=overrides[id];
+                if(o.kind==="manual-show" && o.shopKey===msg.shopKey) delete overrides[id];
+              });
+              msg.ids.forEach(function (id) {
+                if(!validId(id))return;
+                var o=overrides[id];
+                if(o && o.kind==="manual-hide")return;
+                if(o && o.kind==="manual-show")delete overrides[id];
+                put(id, "hidden", "shop-block");
+              });
+            } else if (msg.action === "unblock" && validShopKey(msg.shopKey)) {
+              delete shopKeys[msg.shopKey];
+            } else if (msg.action === "unblock" && typeof msg.shop === "string") {
+              delete shops[msg.shop]; // legacy entry removal; never promotes a name
+            } else if (msg.action === "vote" && msg.item && validId(msg.item.id) && ["show", "hidden", "borderline"].indexOf(msg.choice) !== -1) {
+              var item = msg.item;
+              var snapshot = { id: item.id };
+              ["title", "shop", "shopKey", "price", "category"].forEach(function (key) { snapshot[key] = String(item[key] || "").slice(0, 1000); });
+              ["pageShopCount", "pageSameTitleCount"].forEach(function (key) { snapshot[key] = Number.isFinite(item[key]) ? item[key] : null; });
+              if (!snapshot.title || !snapshot.shop) return reject(new Error("Incomplete item"));
+              votes[item.id] = { choice: msg.choice, item: snapshot, ts: ts, source: "explicit-preference" };
+            } else if (msg.action === "importPreferences") {
+              // Same manualQueue as direct vote. Validate the entire file first.
+              var imported=BoothPreferenceIO.normalizeFile(msg.document,ts);
+              var merged=BoothPreferenceIO.merge(votes,imported);
+              votes=merged.votes;
+              outcome={ok:true,changed:merged.changed,unchanged:merged.unchanged,conflicts:merged.conflicts,duplicates:merged.duplicates};
+            } else if (msg.action === "clearShown") {
+              Object.keys(overrides).forEach(function(id){if(overrides[id].kind==="manual-show")delete overrides[id];});
+            } else if (msg.action === "clearLabels") {
+              labels = Object.create(null);
+              Object.keys(overrides).forEach(function(id){if(overrides[id].kind==="manual-hide")delete overrides[id];});
+            } else {
+              return reject(new Error("Invalid manual action"));
+            }
+            var next = { userShown: Object.keys(overrides).filter(function(id){return overrides[id].kind==="manual-show";}), manualOverrides:overrides, manualLabels: labels, blockedShops: shops, blockedShopKeys: shopKeys, preferenceVotes: votes };
+            chrome.storage.local.set(next, function () {
+              if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+              resolve(outcome);
+            });
+          } catch (err) { reject(err); }
+        });
+      });
+    });
+    // A failed write must not block the next independent action.
+    manualQueue = run.catch(function () {});
+    return run;
+  }
+
+  // Only a deliberate button press sends explicit votes to the local trainer.
+  // No model verdict, manual restore, shop block, or remote endpoint is included.
+  function preferenceRequest(statusOnly) {
+    return storageGet({ preferenceToken: "", preferenceVotes: {}, activatedPreferenceModel: "" }).then(function (local) {
+      if (!local.preferenceToken) return { ok: false, error: "ローカルLayaの設定が必要です" };
+      var votes = Object.values(local.preferenceVotes || {}).filter(function (v) { return v && v.source === "explicit-preference"; });
+      if (!statusOnly && !votes.length) return { ok: false, error: "まず商品に投票してください" };
+      var target = "http://127.0.0.1:8765/preferences/" + (statusOnly ? "status" : "train");
+      var opts = { method: statusOnly ? "GET" : "POST", headers: { "Authorization": "Bearer " + local.preferenceToken, "Content-Type": "application/json" } };
+      if (!statusOnly) opts.body = JSON.stringify({ votes: votes });
+      return fetchWithTimeout(target, opts, 8000).then(function (res) { return res.json().then(function (reply) {
+        if (!res.ok || !reply.ok) return { ok: false, error: reply.error || "ローカルLayaが更新を受け付けませんでした" };
+        if (reply.state === "active" && /^booth-personal-[a-f0-9]{12}$/.test(reply.model || "") && reply.model !== local.activatedPreferenceModel) {
+          return new Promise(function (resolve) {
+            chrome.storage.sync.set({ backend: "laya", layaModel: reply.model, layaBaseUrl: "http://127.0.0.1:8000/v1", mode: "personal" }, function () {
+              if (chrome.runtime.lastError) return resolve({ ok:false, error:"更新済みモデルへの切替に失敗しました" });
+              storageSet({ activatedPreferenceModel: reply.model }).then(function () { resolve(reply); });
+            });
+          });
+        }
+        return reply;
+      }); }).catch(function () { return { ok: false, error: "ローカルLaya更新サービスに接続できません" }; });
+    });
+  }
+
+  function judgePersonalBatch(items, cfg) {
+    return fetchWithTimeout("http://127.0.0.1:8765/preferences/judge", {
+      method: "POST", headers: { "Authorization":"Bearer " + cfg.apiKey, "Content-Type":"application/json" },
+      body: JSON.stringify({items:items, model:cfg.model})
+    }, 60000).then(function (res) { return res.json().then(function (r) {
+      if (!res.ok || !r.ok || !Array.isArray(r.verdicts)) return { verdicts: [], errors:["個人Layaを利用できません"] };
+      var allowed = new Set(items.map(function (i) { return String(i.id); }));
+      return { verdicts:r.verdicts.filter(function (v) { return allowed.has(String(v.id)) && ["show","hidden","borderline"].indexOf(v.verdict)!==-1; }), errors:[] };
+    }); }).catch(function () {return {verdicts:[], errors:["個人Layaに接続できません"]};});
+  }
+
+  function judgePersonal(items, cfg) {
+    var verdicts = [], errors = [], chain = Promise.resolve();
+    for (var i = 0; i < items.length; i += BATCH_SIZE) {
+      (function (batch) { chain = chain.then(function () { return judgePersonalBatch(batch, cfg); }).then(function (r) {
+        verdicts.push.apply(verdicts, r.verdicts || []); errors.push.apply(errors, r.errors || []);
+      }); })(items.slice(i, i+BATCH_SIZE));
+    }
+    return chain.then(function () { return {verdicts:verdicts, errors:errors}; });
+  }
+
   function sleep(ms) {
     return new Promise(function (resolve) { setTimeout(resolve, ms); });
   }
@@ -88,6 +208,8 @@
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, ms || 30000);
     options.signal = controller.signal;
+    // Never forward product data or tokens through an unexpected redirect.
+    options.redirect = "error";
     return fetch(url, options).finally(function () { clearTimeout(timer); });
   }
 
@@ -114,11 +236,11 @@
   }
 
   function batchCounts(items) {
-    var shop = {};
-    var digitlessCounts = {};
+    var shop = Object.create(null);
+    var digitlessCounts = Object.create(null);
     items.forEach(function (it) {
       shop[it.shop] = (shop[it.shop] || 0) + 1;
-      digitlessCounts[it.shop] = digitlessCounts[it.shop] || {};
+      digitlessCounts[it.shop] = digitlessCounts[it.shop] || Object.create(null);
       var d = digitless(it.title);
       digitlessCounts[it.shop][d] = (digitlessCounts[it.shop][d] || 0) + 1;
     });
@@ -128,7 +250,7 @@
   // One shared state (an item list) + one Choice question per item, exactly
   // the batching envelope verified by batch_smoke.py (10 questions in one
   // call, 450ms, verdicts identical to single calls).
-  // variant 0: options + criteria (the shape that produced the 85.0%);
+  // variant 0: options + criteria (primary request shape);
   // variant 1: criteria-only (fallback if the server 400s on variant 0,
   // the shape Laya accepted in the original test).
   function buildSystemOneBody(items, model, variant) {
@@ -303,15 +425,17 @@
     return [];
   }
 
-  // Adapter: OpenAI-compatible chat completions (Sakana Fugu Max v2, local
-  // Neutrino-2). Same batching as v0.1; chat models report no confidence.
+  // Adapter: OpenAI-compatible chat completions; chat models report no confidence.
+  function buildChatBody(model, items) {
+    return {model: model, messages: [
+      {role: "system", content: SYSTEM_PROMPT},
+      {role: "user", content: JSON.stringify(items.map(function(it) {
+        return {id:it.id,title:it.title,shop:it.shop,price:it.price,category:it.category};
+      }))},
+    ], temperature: 0};
+  }
   function callChat(baseUrl, apiKey, model, items) {
     var url = baseUrl.replace(/\/+$/, "") + "/chat/completions";
-    var userContent = JSON.stringify(
-      items.map(function (it) {
-        return { id: it.id, title: it.title, shop: it.shop, price: it.price, category: it.category };
-      })
-    );
     return fetchWithTimeout(
       url,
       {
@@ -320,14 +444,7 @@
           "Content-Type": "application/json",
           Authorization: "Bearer " + apiKey,
         },
-        body: JSON.stringify({
-          model: model,
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: userContent },
-          ],
-          temperature: 0,
-        }),
+        body: JSON.stringify(buildChatBody(model,items)),
       },
       60000
     )
@@ -381,122 +498,227 @@
     return chain.then(function () { return { verdicts: out, errors: errors }; });
   }
 
-  function cacheKey(backend, model, id) {
-    return backend + "|" + model + "|" + CACHE_VERSION + "|" + id;
+  // Cache keys are hashes of the exact outbound batch and the effective
+  // backend/endpoint/model, with its ID mapping. No credential or raw URL
+  // is stored in the key. A partial cache hit re-runs the entire batch:
+  // removing hit items would change the shared model input.
+  function cacheKey(digest, id) { return CACHE_VERSION + "|" + digest + "|" + encodeURIComponent(String(id)); }
+  function batchFingerprint(backend, cfg, items) {
+    var target = cfg.kind === "personal" ? "http://127.0.0.1:8765/preferences/judge"
+      : cfg.baseUrl.replace(/\/+$/, "") + (cfg.kind === "systemone" ? "/systemone" : "/chat/completions");
+    var payload = cfg.kind === "personal" ? {items:items,model:cfg.model}
+      : cfg.kind === "systemone" ? [buildSystemOneBody(items,cfg.model,0),buildSystemOneBody(items,cfg.model,1)] : buildChatBody(cfg.model,items);
+    var raw = JSON.stringify([CACHE_VERSION,backend,cfg.kind,target,cfg.model,items.map(function(i){return String(i.id);}),payload]);
+    return crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw)).then(function(hash){
+      return Array.from(new Uint8Array(hash),function(b){return b.toString(16).padStart(2,"0");}).join("");
+    });
   }
-
   function pruneCache(cache, ttlMs) {
-    var now = Date.now();
-    var kept = {};
-    Object.keys(cache || {}).forEach(function (k) {
-      var e = cache[k];
-      // Drop entries written under a different cache version (the judging
-      // logic changed since) or older than the TTL. v0.1/v0.2 keys have
-      // only three parts, so their third segment is the item id, never
-      // the version — they are dropped too.
-      var version = k.split("|")[2];
-      if (e && version === CACHE_VERSION && now - e.ts < ttlMs) kept[k] = e;
+    var now=Date.now(),kept={};
+    Object.keys(cache||{}).forEach(function(k){
+      var e=cache[k];
+      if(e&&k.indexOf(CACHE_VERSION+"|")===0&&Number.isFinite(e.ts)&&now-e.ts>=0&&now-e.ts<ttlMs)kept[k]=e;
     });
     return kept;
   }
-
-  // Dispatch: pick the adapter from settings.backend and judge the items
-  // not already in the cache. The API key lives in local storage (never
-  // synced); base URL + model live in sync storage.
-  function judgeModel(items) {
-    return Promise.all([
-      new Promise(function (resolve) {
-        chrome.storage.sync.get(
-          {
-            backend: "jev",
-            jevBaseUrl: "https://api.typesafe.ai/v1", jevModel: "jev-latest",
-            layaBaseUrl: "http://127.0.0.1:8000/v1", layaModel: "laya-multilingual",
-            llmBaseUrl: "https://api.sakana.ai/v1", llmModel: "fugu-max",
-            cacheTtlHours: DEFAULT_CACHE_TTL_HOURS,
-          },
-          resolve
-        );
-      }),
-      storageGet({ jevApiKey: "", llmApiKey: "", verdictCache: {} }),
-    ]).then(function (results) {
-      var s = results[0];
-      var local = results[1];
-      var backend = s.backend || "jev";
-      var cfg = null;
-      if (backend === "jev") {
-        cfg = { kind: "systemone", label: "Jev", baseUrl: s.jevBaseUrl, model: s.jevModel, apiKey: local.jevApiKey };
-      } else if (backend === "laya") {
-        cfg = { kind: "systemone", label: "Laya", baseUrl: s.layaBaseUrl, model: s.layaModel, apiKey: "" };
-      } else if (backend === "chat") {
-        cfg = { kind: "chat", label: "LLM", baseUrl: s.llmBaseUrl, model: s.llmModel, apiKey: local.llmApiKey };
-      } else {
-        return { verdicts: [], error: "判定バックエンドが未設定です（設定ページで選択してください）" };
-      }
-      if (!cfg.baseUrl || !cfg.model || (cfg.kind !== "systemone" && !cfg.apiKey) ||
-          (backend === "jev" && !cfg.apiKey)) {
-        return { verdicts: [], error: cfg.label + "未設定（設定ページで base URL・モデル・APIキーを入力してください）" };
-      }
-      var ttlMs = (typeof s.cacheTtlHours === "number" ? s.cacheTtlHours : DEFAULT_CACHE_TTL_HOURS) * 60 * 60 * 1000;
-      var cache = pruneCache(local.verdictCache || {}, ttlMs);
-      var now = Date.now();
-      var verdicts = [];
-      var todo = [];
-      items.forEach(function (it) {
-        var cached = cache[cacheKey(backend, cfg.model, it.id)];
-        if (cached) {
-          verdicts.push({
-            id: String(it.id),
-            verdict: cached.verdict,
-            confidence: typeof cached.confidence === "number" ? cached.confidence : null,
-            reason: cached.reason || "",
-          });
-        } else {
-          todo.push(it);
-        }
+  // Only the persistence critical section is serial. Concurrent inference
+  // remains parallel. Clearing advances the epoch immediately, then queues
+  // the durable write; an older completion can neither write nor return data.
+  var cacheQueue=Promise.resolve(), cacheEpoch=0, requestOrder=0;
+  var inFlightBatches=new Map();
+  function cacheTask(fn){
+    var p=cacheQueue.then(fn);
+    cacheQueue=p.catch(function(){});
+    return p;
+  }
+  function cacheWrite(data){
+    return new Promise(function(resolve,reject){
+      chrome.storage.local.set(data,function(){
+        if(chrome.runtime.lastError)reject(new Error("Cache storage failure"));
+        else resolve();
       });
-      if (!todo.length) return { verdicts: verdicts };
-      var run = cfg.kind === "systemone"
-        ? judgeSystemOne(todo, cfg)
-        : judgeChat(todo, cfg).then(function (r) {
-            return { verdicts: r.verdicts, usage: null, errors: r.errors };
+    });
+  }
+  function clearCache(reason){
+    cacheEpoch++;
+    var signal={id:String(Date.now())+"-"+String(cacheEpoch)+"-"+String(Math.random()),reason:reason||"explicit"};
+    return cacheTask(function(){return cacheWrite({verdictCache:{},verdictCacheRevision:signal}).then(function(){return signal;});});
+  }
+  function staleModel(){return {verdicts:[],stale:true};}
+  var configurationKeys=["backend","jevBaseUrl","jevModel","layaBaseUrl","layaModel","llmBaseUrl","llmModel"];
+  var credentialKeys=["jevApiKey","llmApiKey","preferenceToken"];
+  function cacheSettingsChanged(changes,area){
+    // Enabled and routing-mode transitions end shared in-flight work without
+    // deleting previously committed cache entries.
+    if(area==="sync"&&["enabled","mode"].some(function(k){return changes[k]&&changes[k].oldValue!==changes[k].newValue;}))cacheEpoch++;
+    var keys=area==="sync"?configurationKeys:area==="local"?credentialKeys:[];
+    if(keys.some(function(k){return changes[k]&&changes[k].oldValue!==changes[k].newValue;})){
+      clearCache("config").catch(function(){});
+    }
+  }
+  function verdictFromEntry(id,v){
+    return {id:String(id),verdict:v.verdict,confidence:typeof v.confidence==="number"?v.confidence:null,reason:v.reason||""};
+  }
+  // A flight owns the full batch from the latest durable lookup through commit.
+  // A second tab joins it only within the same generation and exact digest.
+  function judgeBatch(batch,digest,cfg,epoch,ttlMs){
+    if(epoch!==cacheEpoch)return Promise.resolve(staleModel());
+    var flightKey=String(epoch)+"|"+digest, existing=inFlightBatches.get(flightKey);
+    if(existing)return existing.then(function(r){
+      // Shared inference uses the same verdicts but must not duplicate usage.
+      return Object.assign({},r,{usage:null});
+    });
+    var started=Date.now(), order=++requestOrder;
+    var keys=new Map(batch.map(function(it){return [String(it.id),cacheKey(digest,it.id)];}));
+    var flight=cacheTask(function(){
+      if(epoch!==cacheEpoch)return null;
+      return storageGet({verdictCache:{}}).then(function(local){
+        if(epoch!==cacheEpoch)return null;
+        return pruneCache(local.verdictCache||{},ttlMs);
+      });
+    }).then(function(cached){
+      if(!cached||epoch!==cacheEpoch)return staleModel();
+      if(batch.every(function(it){return !!cached[keys.get(String(it.id))];})){
+        return {verdicts:batch.map(function(it){return verdictFromEntry(it.id,cached[keys.get(String(it.id))]);}),errors:[],usage:null};
+      }
+      var run=cfg.kind==="personal"?judgePersonal(batch,cfg):cfg.kind==="systemone"?judgeSystemOne(batch,cfg):judgeChat(batch,cfg);
+      return run.then(function(r){
+        if(epoch!==cacheEpoch)return staleModel();
+        var entries={},returned=new Set();
+        (r.verdicts||[]).forEach(function(v){
+          var id=String(v.id),key=keys.get(id);
+          if(!key||returned.has(id)||["hidden","borderline","show"].indexOf(v.verdict)===-1)return;
+          returned.add(id);
+          var result=verdictFromEntry(id,v);
+          entries[key]={verdict:result.verdict,confidence:result.confidence,reason:result.reason,ts:started,order:order};
+        });
+        if(!returned.size)return {verdicts:[],usage:r.usage,errors:r.errors||[]};
+        return cacheTask(function(){
+          if(epoch!==cacheEpoch)return staleModel();
+          return storageGet({verdictCache:{}}).then(function(latest){
+            if(epoch!==cacheEpoch)return staleModel();
+            var before=pruneCache(latest.verdictCache||{},ttlMs), merged=Object.assign({},before);
+            Object.keys(entries).forEach(function(k){
+              var old=merged[k],next=entries[k];
+              if(!old||old.ts<next.ts||(old.ts===next.ts&&(old.order||0)<next.order))merged[k]=next;
+            });
+            return cacheWrite({verdictCache:merged}).then(function(){
+              // A toggle can arrive while storage.set is outstanding.
+              // Undo only this unfinished write while holding cacheQueue;
+              // later clears and new flights will see the prior durable cache.
+              if(epoch!==cacheEpoch)return cacheWrite({verdictCache:before}).then(staleModel);
+              // Respond using the committed winner, never an obsolete result.
+              return {verdicts:Array.from(returned,function(id){return verdictFromEntry(id,merged[keys.get(id)]);}),usage:r.usage,errors:r.errors||[]};
+            });
           });
-      return run.then(function (r) {
-        var vs = r.verdicts;
-        vs.forEach(function (v) {
-          verdicts.push(v);
-          cache[cacheKey(backend, cfg.model, v.id)] = {
-            verdict: v.verdict, confidence: v.confidence, reason: v.reason, ts: now,
-          };
         });
-        return storageSet({ verdictCache: cache }).then(function () {
-          return { verdicts: verdicts, usage: r.usage || null, errors: r.errors || [] };
+      });
+    });
+    inFlightBatches.set(flightKey,flight);
+    function release(){if(inFlightBatches.get(flightKey)===flight)inFlightBatches.delete(flightKey);}
+    flight.then(release,release);
+    return flight;
+  }
+  function endpointAllowed(base){
+    return new Promise(function(resolve){BoothEndpointAccess.hasFor(base,chrome,resolve);});
+  }
+  function judgeModel(items) {
+    var epoch=cacheEpoch;
+    // Wait only for earlier cache writes/clear, not for other inference.
+    return cacheQueue.then(function(){
+      if(epoch!==cacheEpoch)return null;
+      return Promise.all([
+        new Promise(function(resolve){chrome.storage.sync.get({
+          enabled:true,backend:"jev",jevBaseUrl:"https://api.typesafe.ai/v1",jevModel:"jev-latest",
+          layaBaseUrl:"http://127.0.0.1:8000/v1",layaModel:"laya-multilingual",
+          llmBaseUrl:"https://api.sakana.ai/v1",llmModel:"fugu-max",cacheTtlHours:DEFAULT_CACHE_TTL_HOURS
+        },resolve);}),
+        storageGet({jevApiKey:"",llmApiKey:"",preferenceToken:""})
+      ]);
+    }).then(function(results){
+      if(!results||epoch!==cacheEpoch)return staleModel();
+      var s=results[0],local=results[1],backend=s.backend||"jev",cfg;
+      if(s.enabled===false)return staleModel();
+      if(backend==="jev")cfg={kind:"systemone",label:"Jev",baseUrl:s.jevBaseUrl,model:s.jevModel,apiKey:local.jevApiKey};
+      else if(backend==="laya")cfg=/^booth-personal-[a-f0-9]{12}$/.test(s.layaModel||"")?
+        {kind:"personal",label:"個人Laya",baseUrl:"http://127.0.0.1:8765",model:s.layaModel,apiKey:local.preferenceToken}:
+        {kind:"systemone",label:"Laya",baseUrl:s.layaBaseUrl,model:s.layaModel,apiKey:""};
+      else if(backend==="chat")cfg={kind:"chat",label:"LLM",baseUrl:s.llmBaseUrl,model:s.llmModel,apiKey:local.llmApiKey};
+      else return {verdicts:[],error:"判定バックエンドが未設定です（設定ページで選択してください）"};
+      if(!cfg.baseUrl||!cfg.model||(cfg.kind!=="systemone"&&!cfg.apiKey)||(backend==="jev"&&!cfg.apiKey))
+        return {verdicts:[],error:cfg.label+"未設定（設定ページで base URL・モデル・APIキーを入力してください）"};
+      return endpointAllowed(cfg.baseUrl).then(function(allowed){
+      if(epoch!==cacheEpoch)return staleModel();
+      if(!allowed)return {verdicts:[],error:"接続先が許可されていません。設定ページから許可してください。"};
+      var ttlMs=(typeof s.cacheTtlHours==="number"&&s.cacheTtlHours>0?s.cacheTtlHours:DEFAULT_CACHE_TTL_HOURS)*3600000;
+      var verdicts=[], errors=[], usage=null;
+      var batches=[], seenIds=new Set();
+      var unique=items.filter(function(x){if(!x||x.id==null||seenIds.has(String(x.id)))return false;seenIds.add(String(x.id));return true;});
+      for(var i=0;i<unique.length;i+=BATCH_SIZE)batches.push(unique.slice(i,i+BATCH_SIZE));
+      var chain=Promise.resolve();
+      batches.forEach(function(batch){
+        chain=chain.then(function(){
+          if(epoch!==cacheEpoch)return;
+          return batchFingerprint(backend,cfg,batch).then(function(digest){
+            if(epoch!==cacheEpoch)return;
+            return judgeBatch(batch,digest,cfg,epoch,ttlMs).then(function(r){
+              if(r.stale||epoch!==cacheEpoch)return;
+              (r.verdicts||[]).forEach(function(v){verdicts.push(v);});
+              (r.errors||[]).forEach(function(x){errors.push(x);});
+              if(r.usage){if(!usage)usage={input:0,output:0};usage.input+=r.usage.input||0;usage.output+=r.usage.output||0;}
+            });
+          });
         });
+      });
+      return chain.then(function(){
+        if(epoch!==cacheEpoch)return staleModel();
+        return {verdicts:verdicts,usage:usage,errors:errors};
+      });
       });
     });
   }
 
   function registerMessages() {
+    if(chrome.storage.onChanged)chrome.storage.onChanged.addListener(cacheSettingsChanged);
+    if(chrome.permissions&&chrome.permissions.onRemoved)chrome.permissions.onRemoved.addListener(function(){cacheEpoch++;});
     chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+      if (msg.type === "applyPreferences" || msg.type === "preferenceStatus") {
+        preferenceRequest(msg.type === "preferenceStatus").then(sendResponse, function () { sendResponse({ok:false,error:"更新状態を取得できません"}); });
+        return true;
+      }
+      if (msg.type === "manualAction") {
+        manualAction(msg).then(sendResponse, function (err) {
+          sendResponse({ ok: false, error: String(err && err.message ? err.message : err) });
+        });
+        return true;
+      }
       if (msg.type === "judgeModel") {
-        judgeModel(msg.items || []).then(sendResponse);
+        judgeModel(msg.items || []).then(sendResponse,function(){sendResponse({verdicts:[],error:"モデルのキャッシュ処理に失敗しました"});});
         return true;
       }
       if (msg.type === "judgeLLM") {
         // v0.1 name, kept as an alias for older content scripts.
-        judgeModel(msg.items || []).then(sendResponse);
+        judgeModel(msg.items || []).then(sendResponse,function(){sendResponse({verdicts:[],error:"モデルのキャッシュ処理に失敗しました"});});
         return true;
       }
+      if (msg.type === "invalidateModelFlights") {
+        // Explicit OFF fence. Advance before acknowledging so a subsequent
+        // ON request can neither join nor read an unfinished old flight.
+        cacheEpoch++;sendResponse({ok:true});return true;
+      }
       if (msg.type === "clearCache") {
-        storageSet({ verdictCache: {} }).then(function () { sendResponse({ ok: true }); });
+        clearCache().then(function(revision){sendResponse({ok:true,revision:revision.id});},function(){sendResponse({ok:false,error:"キャッシュ削除に失敗しました"});});
         return true;
       }
       if (msg.type === "testChat") {
         var url = (msg.baseUrl || "").replace(/\/+$/, "") + "/models";
-        fetchWithTimeout(
+        endpointAllowed(msg.baseUrl).then(function(allowed){
+        if(!allowed)throw new Error("接続先が許可されていません");
+        return fetchWithTimeout(
           url,
           { method: "GET", headers: { Authorization: "Bearer " + (msg.apiKey || "") } },
           20000
-        )
+        );})
           .then(function (res) {
             if (!res.ok) throw new Error("HTTP " + res.status);
             return res.json();
@@ -520,9 +742,10 @@
           pageShopCount: 1, pageSameTitleCount: 1,
         }];
         var t0 = Date.now();
-        callSystemOneBatch(
-          msg.baseUrl || "", msg.apiKey || "", msg.model || "jev-latest", probe
-        )
+        endpointAllowed(msg.baseUrl).then(function(allowed){
+          if(!allowed)throw new Error("接続先が許可されていません");
+          return callSystemOneBatch(msg.baseUrl || "", msg.apiKey || "", msg.model || "jev-latest", probe);
+        })
           .then(function (r) {
             var v = systemOneVerdicts(probe, r.resp, "test")[0];
             sendResponse({
@@ -555,6 +778,7 @@
       judgeSystemOne: judgeSystemOne,
       judgeChat: judgeChat,
       cacheKey: cacheKey,
+      batchFingerprint: batchFingerprint,
       pruneCache: pruneCache,
       CACHE_VERSION: CACHE_VERSION,
       DEFAULT_CACHE_TTL_HOURS: DEFAULT_CACHE_TTL_HOURS,

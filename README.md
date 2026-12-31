@@ -1,16 +1,19 @@
-# BOOTH AISLOP フィルター
+# BOOTH AISLOPフィルター
 
-BOOTH の3Dモデル新着一覧で連投・量産型の商品候補を整理する個人用Chrome拡張（Manifest V3）。
+BOOTHの3Dモデル新着で、商品一覧を自分の好みに合わせて整理する非公式のChrome拡張です。
 
-- インストール・設定・利用方法: [extension/README.md](extension/README.md)
-- 判定は商品タイトル等のヒューリスティックとJev等のモデルによる推定であり、制作方法を証明するものではない。
-- 認証情報はGitに保存しない。既存のChromeプロファイルや個人データを持ち込まない。
+- 商品の特徴をもとにしたルール判定、商品・ショップ単位の非表示、個別復元
+- 非表示商品を一覧下部に集約、または従来の折りたたみ表示
+- 好みの3択投票とJSON入出力、任意のモデル連携
+- API未設定の場合はブラウザー内のルール判定で利用できます
+
+[使い方と設定](extension/README.md) · [プライバシーポリシー](docs/PRIVACY.md)
+
+判定は閲覧内容を整理するための推定であり、商品の品質や制作方法を証明しません。BOOTH・pixivの公式サービスではありません。
 
 ## 開発
-- Node: npm test
-- Chrome: npm run test:browser
-- [検証記録](docs/verification-20261231.md)
 
-## Public source
+- `npm test`（ルール・状態・データ連携・権限）
+- `npm run test:browser`（ブラウザーの回帰テスト）
 
-This repository contains the public source history through v0.2.2. Personal Git author addresses, device-specific key paths and private network endpoints were removed before publication. The rewritten tags identify the sanitized source; the ZIP hashes in the historical verification report refer to the original internal test packages, not public archives. Neutrino-2 is configured with a user-managed local endpoint. The v0.3.0 manual-hide feature is under review and is not part of this release. No trained model weights or API credentials are included. No software license has been selected or granted by this repository publication.
+配布候補のソースを公開していますが、ストアの審査・公開済みを意味しません。モデルの重み、APIキー、利用者のデータは含みません。このリポジトリの公開自体はソフトウェア利用許諾を付与するものではありません。
