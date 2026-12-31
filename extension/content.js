@@ -33,7 +33,7 @@
   };
 
   var settings = JSON.parse(JSON.stringify(DEFAULTS));
-  var modelConfigured = false;
+  var modelConfigured = false, credentialError=false, modelAuthorizationFailed=false;
   var lastModelError = "";
   // id -> { el, data, heuristicVerdict, heuristicReasons, modelVerdict,
   //         verdict, reasons, collapsedRow }
@@ -112,21 +112,24 @@
           settings.hideStyle = ["bottom","collapse","remove"].includes(s.hideStyle)?s.hideStyle:DEFAULTS.hideStyle;
           settings.panelVerbosity = s.panelVerbosity || DEFAULTS.panelVerbosity;
           chrome.storage.local.get(
-            { jevApiKey: "", llmApiKey: "", preferenceToken: "", userShown: [], manualOverrides: null, manualLabels: {}, blockedShops: {}, blockedShopKeys: {}, preferenceVotes: {} },
+            { userShown: [], manualOverrides: null, manualLabels: {}, blockedShops: {}, blockedShopKeys: {}, preferenceVotes: {} },
             function (l) {
-              if (settings.mode === "personal") {
-                modelConfigured = BoothSlopJudgment.isPersonal(settings) && Boolean(l.preferenceToken);
-              } else if (settings.backend === "jev") {
-                modelConfigured = Boolean(settings.jevBaseUrl && settings.jevModel && l.jevApiKey);
-              } else if (settings.backend === "laya") {
-                modelConfigured = BoothSlopJudgment.isPersonal(settings) ? Boolean(l.preferenceToken) : Boolean(settings.layaBaseUrl && settings.layaModel);
-              } else if (settings.backend === "chat") {
-                modelConfigured = Boolean(settings.llmBaseUrl && settings.llmModel && l.llmApiKey);
-              } else {
-                modelConfigured = false;
-              }
               applyManualState(l);
-              resolve();
+              credentialError=false;
+              // Ordinary rule-only and unauthenticated Laya can start without
+              // any credential lookup. Content never receives plaintext keys.
+              if(settings.mode==="heuristic"){modelConfigured=false;resolve();return;}
+              if(settings.backend==="laya"&&!BoothSlopJudgment.isPersonal(settings)&&settings.mode!=="personal"){
+                modelConfigured=Boolean(settings.layaBaseUrl&&settings.layaModel);resolve();return;
+              }
+              chrome.runtime.sendMessage({type:"credentialStatus"},function(c){
+                c=c||{error:true};credentialError=!!c.error;
+                if(settings.mode==="personal"||BoothSlopJudgment.isPersonal(settings))modelConfigured=BoothSlopJudgment.isPersonal(settings)&&!!c.personal;
+                else if(settings.backend==="jev")modelConfigured=Boolean(settings.jevBaseUrl&&settings.jevModel&&c.jev);
+                else if(settings.backend==="chat")modelConfigured=Boolean(settings.llmBaseUrl&&settings.llmModel&&c.chat);
+                else modelConfigured=false;
+                resolve();
+              });
             }
           );
         }
@@ -263,7 +266,7 @@
     return {
       enabled: settings.enabled,
       mode: settings.mode,
-      modelConfigured: modelConfigured,
+      modelConfigured: modelConfigured&&!modelAuthorizationFailed,
       override: userShown.has(id) ? "manual-show" : manualHidden.has(id) ? "manual-hide" : "none",
       shopBlocked: Boolean(item.data.shopKey && blockedShopKeys[item.data.shopKey]),
       shopBlockedReason: "ショップをブロック中：" + item.data.shop,
@@ -532,6 +535,7 @@
     modelPending.clear();
   }
   function resetModels(){
+    modelAuthorizationFailed=false;
     modelEpoch++;
     modelPending.clear();modelBatches.clear();
     seen.forEach(function(item){item.modelVerdict=null;});
@@ -562,6 +566,13 @@
           renderPanel();return;
         }
         if(resp.stale){dropBatch(rec);renderPanel();schedulePagePass();return;}
+        var authError=[resp.error].concat(resp.errors||[]).some(function(e){return /HTTP (401|403)\b/.test(String(e||""));});
+        if(authError){
+          resetModels();modelAuthorizationFailed=true;
+          lastModelError="モデルの認証に失敗しました。設定を確認してください。ルール判定に切り替えました。";
+          processPage(false,true);return;
+        }
+
         if(resp.error)lastModelError=resp.error;
         else if(resp.errors&&resp.errors.length)lastModelError=resp.errors.join(" / ");
         else lastModelError="";
@@ -647,7 +658,7 @@
       validateBatches();
       judgeHeuristicAll();
     }
-    if (!llmPass || rejudgeWaiting || modelFencePending || modelFenceError || settingsReloading || !modelConfigured || settings.mode === "heuristic") {
+    if (!llmPass || rejudgeWaiting || modelFencePending || modelFenceError || settingsReloading || !modelConfigured || modelAuthorizationFailed || settings.mode === "heuristic") {
       renderPanel();
       return;
     }
@@ -795,7 +806,7 @@
     renderHiddenSection(hiddenItems);
     var signature = JSON.stringify([
       settings.hideStyle,c.total, c.hidden, c.borderline,
-      settings.mode, settings.backend, modelConfigured, lastModelError,
+      settings.mode, settings.backend, modelConfigured, credentialError, modelAuthorizationFailed, lastModelError,
       panelListOpen, settings.panelVerbosity, userShown.size,
       Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
       Object.keys(preferenceVotes).length, preferenceMessage, preferenceBusy,
@@ -833,7 +844,7 @@
     }
     var modeNote = settings.mode === "heuristic"
       ? "（ヒューリスティック）"
-      : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelConfigured ? "" : "：未設定") + "）";
+      : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelAuthorizationFailed ? "：認証エラー（ルール判定中）" : modelConfigured ? "" : credentialError ? "：認証情報を確認（ルール判定中）" : "：未設定（ルール判定中）") + "）";
     var blockedCount = Object.keys(blockedShopKeys).length;
     panel.innerHTML =
       '<div class="booth-slop-head"><span>BOOTH AISLOPフィルター</span>' +
@@ -1039,7 +1050,7 @@
   loadSettings().then(function () {
     if (chrome.storage.onChanged) chrome.storage.onChanged.addListener(function (changes, area) {
       var configChanged=area==="sync"&&relevantChange(changes,["mode","backend","jevBaseUrl","jevModel","layaBaseUrl","layaModel","llmBaseUrl","llmModel"]);
-      var credentialChanged=area==="local"&&relevantChange(changes,["jevApiKey","llmApiKey","preferenceToken"]);
+      var credentialChanged=area==="local"&&relevantChange(changes,["credentialStatusRevision"]);
       var visualChanged=area==="sync"&&relevantChange(changes,["rules","r6Threshold","borderlineBehavior","hideStyle","panelVerbosity","autoHideConfidence","modelHidePolicy"]);
       var enabledChanged=area==="sync"&&changes.enabled&&Boolean(changes.enabled.newValue)!==settings.enabled;
       if(configChanged||credentialChanged)resetModels();

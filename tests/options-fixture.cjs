@@ -9,7 +9,7 @@ const fixtureSync={mode:'llm',backend:'laya',layaModel:'booth-personal-012345678
 const fixtureLocal={manualLabels:{'1':{verdict:'show',source:'manual-restore'}},blockedShops:{A:1},blockedShopKeys:{"b.booth.pm":{name:"B",ts:2}}};
 let syncWrites=0;
 chrome.storage={onChanged:{addListener(){}},sync:{get:(d,cb)=>cb({...d,...fixtureSync}),set:(v,cb)=>{syncWrites++;Object.assign(fixtureSync,v);cb?.()}},local:{get:(d,cb)=>cb({...d,...fixtureLocal}),set:(v,cb)=>{Object.assign(fixtureLocal,v);cb?.()}}};
-chrome.runtime={sendMessage(){throw Error('external or manual request unexpected')}};
+const fixtureCredentials={jevApiKey:'',llmApiKey:'',preferenceToken:''};chrome.runtime={sendMessage(m,cb){if(m.type==='credentialEditor'){cb({ok:true,credentials:{...fixtureCredentials}});return;}if(m.type==='credentialSave'){Object.assign(fixtureCredentials,m.credentials);if(m.config){syncWrites++;Object.assign(fixtureSync,m.config);}cb({ok:true});return;}throw Error('external or manual request unexpected')}};
 </script>`;
   const checks = `
 <pre id="test-result">pending</pre><script>
@@ -38,6 +38,7 @@ permissionAllowed=true;el('save').click();
 check('granted host persists chosen endpoint',syncWrites===before+1&&fixtureSync.jevBaseUrl==='https://fixture.invalid/v1',fixtureSync.jevBaseUrl);
 select('mode','heuristic');const n=grants.length;permissionAllowed=false;el('save').click();
 check('rule mode saves without remote permission request',grants.length===n&&fixtureSync.mode==='heuristic',grants.length);
+check('credentials sent only to the vault worker, not local/sync storage',fixtureCredentials.jevApiKey==='synthetic-only'&&!('jevApiKey' in fixtureLocal)&&!('jevApiKey' in fixtureSync),true);
 document.getElementById('test-result').textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});
 </script>`;
   return html.replace('<body>','<body>'+setup)

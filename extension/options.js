@@ -22,6 +22,23 @@
     if (el) el.checked = true;
   }
 
+  var credentialError=false,credentialReady=false;
+  var credentialNames=["jevApiKey","llmApiKey","preferenceToken"];
+  function loadCredentials(){
+    chrome.runtime.sendMessage({type:"credentialEditor"},function(r){
+      credentialReady=true;credentialError=!r||!r.ok;
+      credentialNames.forEach(function(k){var el=document.getElementById(k);el.value=r&&r.credentials?r.credentials[k]||"":"";el.disabled=credentialError;});
+      var note=document.getElementById("credentialStatus");
+      note.textContent=credentialError?"保存済み認証情報を読み出せません。ルールのみは利用可能です。キーを再設定する場合はリセットしてください。":"認証情報はこのブラウザー内で暗号化保存されます。次回起動時の再入力は不要です。";
+      document.getElementById("credentialReset").hidden=!credentialError;
+    });
+  }
+  document.getElementById("credentialReset").addEventListener("click",function(){
+    if(!window.confirm("暗号化された認証情報を初期化します。APIキーを再入力できることを確認してください。続行しますか？"))return;
+    chrome.runtime.sendMessage({type:"credentialSave",credentials:{},reset:true},function(r){
+      if(r&&r.ok)loadCredentials();else showStatus(statusEl,"認証情報の初期化に失敗しました。",false);
+    });
+  });
   function load() {
     chrome.storage.sync.get(
       {
@@ -58,11 +75,7 @@
         document.getElementById("panelVerbosity").value = s.panelVerbosity || "full";
       }
     );
-    chrome.storage.local.get({ jevApiKey: "", llmApiKey: "", preferenceToken: "" }, function (l) {
-      document.getElementById("jevApiKey").value = l.jevApiKey || "";
-      document.getElementById("llmApiKey").value = l.llmApiKey || "";
-      document.getElementById("preferenceToken").value = l.preferenceToken || "";
-    });
+    loadCredentials();
   }
 
   document.getElementById("autoHideConfidence").addEventListener("input", function (ev) {
@@ -71,6 +84,7 @@
   });
 
   document.getElementById("save").addEventListener("click", function () {
+    if(!credentialReady){showStatus(statusEl,"認証情報を読み込み中です。もう一度お試しください。",false);return;}
     if (radioVal("mode") === "personal" && (!BoothSlopJudgment.isPersonal({backend:radioVal("backend"),layaModel:document.getElementById("layaModel").value.trim()}) || !document.getElementById("preferenceToken").value.trim())) {
       showStatus(statusEl, "個人Layaは、好みを反映して作成したローカルモデルと接続キーが必要です。", false);
       return;
@@ -87,8 +101,7 @@
     if (conf > 0.95) conf = 0.95;
     var ttl = parseInt(document.getElementById("cacheTtlHours").value, 10);
     if ([6, 24, 72, 168].indexOf(ttl) === -1) ttl = 24;
-    function persist(){chrome.storage.sync.set(
-      {
+    var config=      {
         mode: radioVal("mode"),
         backend: radioVal("backend"),
         jevBaseUrl: document.getElementById("jevBaseUrl").value.trim().replace(/\/+$/, ""),
@@ -105,20 +118,19 @@
         borderlineBehavior: document.getElementById("borderlineBehavior").value,
         hideStyle: document.getElementById("hideStyle").value,
         panelVerbosity: document.getElementById("panelVerbosity").value,
-      },
-      function () {
-        chrome.storage.local.set(
-          {
-            jevApiKey: document.getElementById("jevApiKey").value.trim(),
-            llmApiKey: document.getElementById("llmApiKey").value.trim(),
-            preferenceToken: document.getElementById("preferenceToken").value.trim(),
-          },
-          function () {
-            showStatus(statusEl, "保存しました。BOOTHのページをリロードすると反映されます。", true);
-          }
-        );
-      }
-    );}
+      };
+    var secretValues={};credentialNames.forEach(function(k){secretValues[k]=document.getElementById(k).value.trim();});
+    function persist(){
+      function settingsWrite(){chrome.storage.sync.set(config,function(){
+        if(chrome.runtime.lastError){showStatus(statusEl,"設定を保存できませんでした。",false);return;}
+        showStatus(statusEl,"保存しました。",true);
+      });}
+      if(credentialError){settingsWrite();return;}
+      chrome.runtime.sendMessage({type:"credentialSave",credentials:secretValues,config:config},function(r){
+        if(!r||!r.ok){showStatus(statusEl,"認証情報を暗号化保存できませんでした。",false);return;}
+        showStatus(statusEl,"保存しました。",true);
+      });
+    }
     var mode=radioVal("mode"),backend=radioVal("backend");
     if(mode==="heuristic"||mode==="personal"){persist();return;}
     var kind=backend==="chat"?"llm":backend;

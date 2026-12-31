@@ -12,6 +12,7 @@
 //   chat: optional OpenAI-compatible API.
 if(typeof importScripts==="function"&&typeof BoothPreferenceIO==="undefined")importScripts("preference-io.js");
 if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")importScripts("endpoint-access.js");
+if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScripts("credential-vault.js");
 (function () {
   "use strict";
 
@@ -65,6 +66,46 @@ if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")i
     return new Promise(function (resolve) {
       chrome.storage.local.set(obj, resolve);
     });
+  }
+
+  var credentialVault=null;
+  function credentials(){
+    if(!credentialVault)credentialVault=BoothVault.create(chrome,crypto);
+    return credentialVault;
+  }
+  // Bind the settings and credential update to one worker-owned operation.
+  // If interrupted mid-save, the durable pending marker blocks model traffic
+  // until the user successfully saves again; rules and votes remain usable.
+  var credentialQueue=Promise.resolve();
+  function readCredentials(){
+    return storageGet({credentialUpdatePending:false}).then(function(l){
+      return l.credentialUpdatePending?{jevApiKey:"",llmApiKey:"",preferenceToken:""}:credentials().read();
+    });
+  }
+  function credentialStatus(){
+    return storageGet({credentialUpdatePending:false}).then(function(l){
+      return l.credentialUpdatePending?{ok:false,error:true,jev:false,chat:false,personal:false}:credentials().status();
+    });
+  }
+  function saveCredentials(msg){
+    var task=credentialQueue.then(async function(){
+      if(!msg.config)return credentials().save(msg.credentials,msg.reset===true);
+      cacheEpoch++;
+      await cacheWrite({credentialUpdatePending:true});
+      var result=await credentials().save(msg.credentials,msg.reset===true);
+      await new Promise(function(resolve,reject){
+        chrome.storage.sync.set(msg.config,function(){
+          if(chrome.runtime.lastError)reject(new Error("Configuration save failure"));else resolve();
+        });
+      });
+      await cacheWrite({credentialUpdatePending:false,credentialStatusRevision:String(Date.now())+"-"+String(Math.random())});
+      return result;
+    });
+    credentialQueue=task.catch(function(){});
+    return task;
+  }
+  function trustedOptions(sender){
+    return !!(sender&&chrome.runtime.getURL&&sender.url===chrome.runtime.getURL("options.html"));
   }
 
   // One service worker owns every manual decision. Queue read/modify/write
@@ -157,7 +198,8 @@ if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")i
   // Only a deliberate button press sends explicit votes to the local trainer.
   // No model verdict, manual restore, shop block, or remote endpoint is included.
   function preferenceRequest(statusOnly) {
-    return storageGet({ preferenceToken: "", preferenceVotes: {}, activatedPreferenceModel: "" }).then(function (local) {
+    return Promise.all([storageGet({ preferenceVotes: {}, activatedPreferenceModel: "" }),readCredentials()]).then(function (parts) {
+      var local=Object.assign({},parts[0],parts[1]);
       if (!local.preferenceToken) return { ok: false, error: "ローカルLayaの設定が必要です" };
       var votes = Object.values(local.preferenceVotes || {}).filter(function (v) { return v && v.source === "explicit-preference"; });
       if (!statusOnly && !votes.length) return { ok: false, error: "まず商品に投票してください" };
@@ -184,7 +226,7 @@ if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")i
       method: "POST", headers: { "Authorization":"Bearer " + cfg.apiKey, "Content-Type":"application/json" },
       body: JSON.stringify({items:items, model:cfg.model})
     }, 60000).then(function (res) { return res.json().then(function (r) {
-      if (!res.ok || !r.ok || !Array.isArray(r.verdicts)) return { verdicts: [], errors:["個人Layaを利用できません"] };
+      if (!res.ok || !r.ok || !Array.isArray(r.verdicts)) return { verdicts: [], errors:[res.status===401||res.status===403?"Laya HTTP "+res.status:"個人Layaを利用できません"] };
       var allowed = new Set(items.map(function (i) { return String(i.id); }));
       return { verdicts:r.verdicts.filter(function (v) { return allowed.has(String(v.id)) && ["show","hidden","borderline"].indexOf(v.verdict)!==-1; }), errors:[] };
     }); }).catch(function () {return {verdicts:[], errors:["個人Layaに接続できません"]};});
@@ -312,11 +354,9 @@ if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")i
       CALL_TIMEOUT_MS
     ).then(function (res) {
       if (!res.ok) {
-        return res.text().then(function (t) {
-          var err = new Error("SystemOne HTTP " + res.status + ": " + (t || "").slice(0, 200));
-          err.status = res.status;
-          throw err;
-        });
+        var err=new Error("SystemOne HTTP "+res.status);
+        err.status=res.status;
+        throw err;
       }
       return res.json();
     });
@@ -546,7 +586,7 @@ if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")i
   }
   function staleModel(){return {verdicts:[],stale:true};}
   var configurationKeys=["backend","jevBaseUrl","jevModel","layaBaseUrl","layaModel","llmBaseUrl","llmModel"];
-  var credentialKeys=["jevApiKey","llmApiKey","preferenceToken"];
+  var credentialKeys=["credentialStatusRevision"];
   function cacheSettingsChanged(changes,area){
     // Enabled and routing-mode transitions end shared in-flight work without
     // deleting previously committed cache entries.
@@ -633,10 +673,11 @@ if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")i
           layaBaseUrl:"http://127.0.0.1:8000/v1",layaModel:"laya-multilingual",
           llmBaseUrl:"https://api.sakana.ai/v1",llmModel:"fugu-max",cacheTtlHours:DEFAULT_CACHE_TTL_HOURS
         },resolve);}),
-        storageGet({jevApiKey:"",llmApiKey:"",preferenceToken:""})
+        readCredentials(), storageGet({credentialUpdatePending:false})
       ]);
     }).then(function(results){
       if(!results||epoch!==cacheEpoch)return staleModel();
+      if(results[2].credentialUpdatePending)return {verdicts:[],error:"設定の保存を完了してください。ルール判定は利用できます。"};
       var s=results[0],local=results[1],backend=s.backend||"jev",cfg;
       if(s.enabled===false)return staleModel();
       if(backend==="jev")cfg={kind:"systemone",label:"Jev",baseUrl:s.jevBaseUrl,model:s.jevModel,apiKey:local.jevApiKey};
@@ -682,6 +723,14 @@ if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")i
     if(chrome.storage.onChanged)chrome.storage.onChanged.addListener(cacheSettingsChanged);
     if(chrome.permissions&&chrome.permissions.onRemoved)chrome.permissions.onRemoved.addListener(function(){cacheEpoch++;});
     chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+      if(msg.type==="credentialStatus"){
+        credentialStatus().then(sendResponse,function(){sendResponse({ok:false,error:true});});return true;
+      }
+      if(msg.type==="credentialEditor"||msg.type==="credentialSave"){
+        if(!trustedOptions(sender)){sendResponse({ok:false,error:"Not authorized"});return true;}
+        var work=msg.type==="credentialEditor"?credentials().editor():saveCredentials(msg);
+        work.then(sendResponse,function(){sendResponse({ok:false,error:"認証情報を安全に保存できませんでした"});});return true;
+      }
       if (msg.type === "applyPreferences" || msg.type === "preferenceStatus") {
         preferenceRequest(msg.type === "preferenceStatus").then(sendResponse, function () { sendResponse({ok:false,error:"更新状態を取得できません"}); });
         return true;
@@ -711,6 +760,7 @@ if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")i
         return true;
       }
       if (msg.type === "testChat") {
+        if(!trustedOptions(sender)){sendResponse({ok:false,error:"Not authorized"});return true;}
         var url = (msg.baseUrl || "").replace(/\/+$/, "") + "/models";
         endpointAllowed(msg.baseUrl).then(function(allowed){
         if(!allowed)throw new Error("接続先が許可されていません");
@@ -733,6 +783,7 @@ if(typeof importScripts==="function"&&typeof BoothEndpointAccess==="undefined")i
         return true;
       }
       if (msg.type === "testSystemOne") {
+        if(!trustedOptions(sender)){sendResponse({ok:false,error:"Not authorized"});return true;}
         // A real one-question call: Jev / Laya have no GET /models endpoint
         // (laya-serve 0.7.1 returns 404 for it), so the only honest
         // connectivity check is a minimal judgment.

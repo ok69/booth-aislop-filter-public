@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../extension/content.css"><ul class="market-items" id="list"></ul><pre id="test-result">pending</pre><script>
 const tests=[],pending=[],listeners=[],changes=[],fences=[];let saved={},clearSeq=0,sync={mode:"model",hideStyle:"collapse",backend:"jev",modelHidePolicy:"threshold"};window.chrome=window.chrome||{};
 chrome.storage={onChanged:{addListener:l=>changes.push(l)},sync:{get:(d,cb)=>cb({...d,...sync}),set:(v,cb)=>{Object.assign(sync,v);cb?.()}},local:{get:(d,cb)=>cb({...d,jevApiKey:"synthetic-token",llmApiKey:"synthetic-chat-token",...structuredClone(saved)}),set:(v,cb)=>{Object.assign(saved,structuredClone(v));cb?.()}}};
-chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(m,cb)=>{if(m.type==="judgeModel")pending.push({m,cb});else if(m.type==="clearCache"){const id=String(++clearSeq);cb({ok:true,revision:id});setTimeout(()=>changes.forEach(l=>l({verdictCacheRevision:{newValue:{id,reason:"explicit"}}},"local")),25);}else if(m.type==="invalidateModelFlights")fences.push(cb);else if(m.type==="manualAction")listeners[0](m,{},cb)}};
+chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(m,cb)=>{if(m.type==="credentialStatus"){cb({ok:true,jev:true,chat:true,personal:true});return;}if(m.type==="judgeModel")pending.push({m,cb});else if(m.type==="clearCache"){const id=String(++clearSeq);cb({ok:true,revision:id});setTimeout(()=>changes.forEach(l=>l({verdictCacheRevision:{newValue:{id,reason:"explicit"}}},"local")),25);}else if(m.type==="invalidateModelFlights")fences.push(cb);else if(m.type==="manualAction")listeners[0](m,{},cb)}};
 function card(id,price="100",shop="A"){let li=document.createElement("li");li.className="item-card";li.dataset.productId=id;li.dataset.productBrand=shop.toLowerCase();li.innerHTML='<div class="item-card__title"><span class="item-card__title-anchor--multiline">Model ABC</span></div><a class="item-card__shop-name-anchor" href="https://'+shop.toLowerCase()+'.booth.pm/"><span class="item-card__shop-name">'+shop+'</span></a><span class="price">'+price+'</span>';document.querySelector("#list").append(li);return li;}
 const first=card(1),second=card(2);
 const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a});
@@ -11,7 +11,7 @@ const hidden=el=>el.classList.contains("booth-slop-hidden");const badgePresent=e
 const respond=(q,verdict)=>{if(q)q.cb({verdicts:q.m.items.map(x=>({id:x.id,verdict,confidence:.99,reason:"mock"}))})};
 const rejudge=()=>listeners.at(-1)({type:"rejudgeLLM"},{},()=>{});
 const toggle=()=>document.querySelector("#booth-slop-panel [data-act=toggle]").click();
-</script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/content.js"></script><script>
+</script><script src="../extension/credential-vault.js"></script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/content.js"></script><script>
 (async()=>{
  const initial=await next();
  first.querySelector(".price").textContent="200";const third=card(3);await sleep(600);const current=await next();

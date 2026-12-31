@@ -4,7 +4,7 @@ module.exports=function(html){
 window.chrome=window.chrome||{};chrome.permissions={request:(p,cb)=>cb(true),contains:(p,cb)=>cb(true)};
 const votes={},messages=[], downloads=[];
 chrome.storage={onChanged:{addListener(){}},sync:{get:(d,cb)=>cb(d),set:(v,cb)=>cb?.()},local:{get:(d,cb)=>cb({...d,preferenceVotes:structuredClone(votes)}),set:(v,cb)=>cb?.()}};
-chrome.runtime={sendMessage:(m,cb)=>{messages.push(m); if(m.type!=="manualAction"||m.action!=="importPreferences"){cb({ok:false});return;}const normalized=BoothPreferenceIO.normalizeFile(m.document),res=BoothPreferenceIO.merge(votes,normalized);Object.assign(votes,res.votes);cb({ok:true,changed:res.changed,unchanged:res.unchanged,conflicts:res.conflicts,duplicates:res.duplicates});}};
+chrome.runtime={sendMessage:(m,cb)=>{if(m.type==="credentialEditor"){cb({ok:true,credentials:{}});return;}messages.push(m); if(m.type!=="manualAction"||m.action!=="importPreferences"){cb({ok:false});return;}const normalized=BoothPreferenceIO.normalizeFile(m.document),res=BoothPreferenceIO.merge(votes,normalized);Object.assign(votes,res.votes);cb({ok:true,changed:res.changed,unchanged:res.unchanged,conflicts:res.conflicts,duplicates:res.duplicates});}};
 const original=URL.createObjectURL;URL.createObjectURL=(blob)=>{downloads.push(blob);return original(blob);};const clickOriginal=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(!this.download)return clickOriginal.call(this);};
 </script>`;
 const checks=`<pre id="test-result">pending</pre><script>

@@ -29,6 +29,7 @@
 </head>
 <body>
   <h1>BOOTH AISLOPフィルター — 設定（v0.3.0）</h1>
+  <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
   <h2>判定モード</h2>
   <label class="inline"><input type="radio" name="mode" value="heuristic"> ルールのみ（無料・即時・オフライン）</label>
@@ -45,14 +46,17 @@
   <label class="inline"><input type="radio" name="backend" value="chat"> OpenAI互換API（任意の対応モデル）</label>
   <div class="hint">モデル連携は任意です。結果は推定であり、非表示が正しいことを保証するものではありません。</div>
 
+  <div class="hint" id="credentialStatus" role="status">認証情報を確認しています。</div>
+  <button type="button" id="credentialReset" hidden>認証情報の保存を初期化</button>
+  <p class="hint">モデル通信を有効にすると、表示中の商品のID・タイトル・ショップ・価格・カテゴリ・一覧内の集計情報を、設定した接続先に送信します。個人Layaの「好みを反映」は明示投票のみをローカルサービスへ送ります。判定モデルは任意で、利用料金とキーの管理は利用者ご自身で行ってください。</p>
   <h2>Jev（TypeSafe）</h2>
   <label for="jevBaseUrl">Base URL</label>
   <input type="text" id="jevBaseUrl" placeholder="https://api.typesafe.ai/v1">
   <label for="jevModel">モデル</label>
   <input type="text" id="jevModel" placeholder="jev-latest">
   <label for="jevApiKey">APIキー</label>
-  <input type="password" id="jevApiKey" placeholder="TypeSafeのキー">
-  <div class="hint">キーは <code>console.typesafe.ai/keys</code> で発行できます。APIキーはこのPCに保存され、同期されません。外部サービスの利用料金は各提供者の案内をご確認ください。</div>
+  <input type="password" id="jevApiKey" autocomplete="off" placeholder="TypeSafeのキー">
+  <div class="hint">キーは <code>console.typesafe.ai/keys</code> で発行できます。APIキーはこのPCのブラウザープロファイルに暗号化保存され、同期されません。端末・プロファイル自体が侵害された場合まで防ぐ方式ではありません。外部サービスの利用料金は各提供者の案内をご確認ください。</div>
   <div>
     <button id="testJev">Jev 接続テスト</button>
   </div>
@@ -82,7 +86,7 @@
   <input type="text" id="llmModel" placeholder="fugu-max">
   <div class="hint">サービスで提供されているモデルIDを指定してください。</div>
   <label for="llmApiKey">APIキー</label>
-  <input type="password" id="llmApiKey" placeholder="sk-…">
+  <input type="password" id="llmApiKey" autocomplete="off" placeholder="sk-…">
   <div class="hint">APIキーは利用するサービスから発行してください。</div>
   <div>
     <button id="testChat">接続テスト</button>

@@ -52,7 +52,7 @@
     var fixed = manualOrShop(x);
     if (fixed) return fixed;
     if (x.modelConfigured && eligibleByMode(x) && x.model) return modelDisplay(x);
-    return ruleDisplay(x);
+    return ruleDisplay(!x.modelConfigured && (x.mode==="model"||x.mode==="personal") ? Object.assign({},x,{mode:"heuristic"}) : x);
   }
   function shouldRequestModel(x) {
     return !manualOrShop(x) && !!x.modelConfigured && eligibleByMode(x) && !x.model && !x.modelPending;
