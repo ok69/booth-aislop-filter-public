@@ -51,6 +51,26 @@
   var preferenceVotes = Object.create(null);
   var preferenceMessage = "";
   var preferenceBusy = false;
+  // The user's explicit strength choice controls only local rule display and
+  // independent shop occupancy. Existing model/individual choices are untouched.
+  var FILTER_LEVELS={mild:{label:"控えめ",r6Threshold:8,borderlineBehavior:"badge"},
+    standard:{label:"標準",r6Threshold:8,borderlineBehavior:"hide"},
+    strong:{label:"強め",r6Threshold:6,borderlineBehavior:"hide"}};
+  function filterLevel(){
+    return Object.keys(FILTER_LEVELS).find(function(k){var x=FILTER_LEVELS[k];return x.r6Threshold===settings.r6Threshold&&x.borderlineBehavior===settings.borderlineBehavior;})||"custom";
+  }
+  function strengthControls(){
+    var current=filterLevel();
+    return '<div class="booth-slop-strength" role="group" aria-label="非表示の強さ"><span>非表示の強さ：</span>'+Object.keys(FILTER_LEVELS).map(function(k){var x=FILTER_LEVELS[k];return '<button type="button" class="booth-slop-btn" data-act="filterStrength" data-level="'+k+'" aria-pressed="'+String(current===k)+'">'+x.label+'</button>';}).join("")+(current==="custom"?' <span>カスタム</span>':"")+ '</div>';
+  }
+  function chooseStrength(level){
+    var p=FILTER_LEVELS[level]; if(!p)return;
+    chrome.storage.sync.set({r6Threshold:p.r6Threshold,borderlineBehavior:p.borderlineBehavior},function(){
+      if(chrome.runtime.lastError){lastModelError="非表示の強さを保存できませんでした。";renderPanel();return;}
+      // Notify this page even if no storage change event fires (same values).
+      reloadSettings();
+    });
+  }
   var modelEpoch = 0;
   var manualHidden = new Set();
   var blockedShops = Object.create(null); // legacy display-name list: retained, not applied
@@ -229,7 +249,7 @@
   }
   function applyPreferences() {
     if (preferenceBusy) return;
-    preferenceBusy = true; preferenceMessage = "ローカルLayaへ更新を依頼しています"; renderPanel();
+    preferenceBusy = true; preferenceMessage = "個人フィルターの更新を依頼しています"; renderPanel();
     chrome.runtime.sendMessage({ type: "applyPreferences" }, function (r) {
       if (!r || !r.ok) { preferenceBusy = false; preferenceMessage = r && r.error || "更新できませんでした"; renderPanel(); return; }
       preferenceBusy = r.state === "queued" || r.state === "training" || r.state === "evaluating";
@@ -805,7 +825,7 @@
     });
     renderHiddenSection(hiddenItems);
     var signature = JSON.stringify([
-      settings.hideStyle,c.total, c.hidden, c.borderline,
+      settings.hideStyle,settings.r6Threshold,settings.borderlineBehavior,c.total, c.hidden, c.borderline,
       settings.mode, settings.backend, modelConfigured, credentialError, modelAuthorizationFailed, lastModelError,
       panelListOpen, settings.panelVerbosity, userShown.size,
       Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
@@ -858,8 +878,11 @@
           ' <button class="booth-slop-btn" data-act="dismissError">閉じる</button>'
         : "") +
       "</div>" +
+      strengthControls() +
       '<div class="booth-slop-sub">好みの投票 ' + Object.keys(preferenceVotes).length + '件 ' +
       '<button class="booth-slop-btn" data-act="applyPreferences"' + (preferenceBusy ? ' disabled' : '') + '>好みを反映</button>' +
+      ' <button class="booth-slop-btn" data-act="openPersonalSetup">準備・使い方</button>' +
+      '<div>投票から自分好みの判定を作る機能です（PC用・試験）。</div>' +
       (preferenceMessage ? '<div role="status">' + escAttr(preferenceMessage) + '</div>' : '') + '</div>' +
       (c.hidden
         ? '<button class="booth-slop-btn" data-act="list">' +
@@ -892,6 +915,12 @@
         } else if (act === "vote") {
           var item = seen.get(btn.getAttribute("data-id"));
           if (item) vote(item, btn.getAttribute("data-choice"));
+        } else if (act === "filterStrength") {
+          chooseStrength(btn.getAttribute("data-level"));
+        } else if (act === "openPersonalSetup") {
+          chrome.runtime.sendMessage({type:"openPersonalSetup"},function(r){
+            if(!r||!r.ok){preferenceMessage="拡張機能の設定を開いてください。";renderPanel();}
+          });
         } else if (act === "applyPreferences") {
           applyPreferences();
         } else if (act === "blockShop") {

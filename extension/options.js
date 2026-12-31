@@ -83,10 +83,19 @@
       parseFloat(ev.target.value).toFixed(2);
   });
 
+  document.getElementById("savePersonalSetup").addEventListener("click",function(){
+    var el=document.getElementById("personalSetupStatus"),token=document.getElementById("preferenceToken").value.trim();
+    if(!credentialReady||credentialError){showStatus(el,"認証情報を確認してください。",false);return;}
+    if(!token){showStatus(el,"更新ツールが発行した接続キーを入力してください。",false);return;}
+    chrome.runtime.sendMessage({type:"savePersonalSetup",token:token},function(r){
+      showStatus(el,r&&r.ok?"保存しました。PC側の更新ツールを起動し、BOOTHへ戻って「好みを反映」を押してください。":"接続キーを保存できませんでした。",!!(r&&r.ok));
+    });
+  });
+
   document.getElementById("save").addEventListener("click", function () {
     if(!credentialReady){showStatus(statusEl,"認証情報を読み込み中です。もう一度お試しください。",false);return;}
     if (radioVal("mode") === "personal" && (!BoothSlopJudgment.isPersonal({backend:radioVal("backend"),layaModel:document.getElementById("layaModel").value.trim()}) || !document.getElementById("preferenceToken").value.trim())) {
-      showStatus(statusEl, "個人Layaは、好みを反映して作成したローカルモデルと接続キーが必要です。", false);
+      showStatus(statusEl, "先に「自分好みのフィルターを作る」の手順で接続キーを保存し、BOOTHで好みを反映してください。", false);
       return;
     }
     var rules = {};

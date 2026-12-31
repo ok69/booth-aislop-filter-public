@@ -2,8 +2,8 @@
 <style>.catalog{width:600px}ul.market-items{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0;list-style:none}li.item-card{min-height:60px;min-width:0;border:1px solid #ddd}</style>
 <div class="catalog"><ul class="market-items" id="list"></ul><div id="pagination">More native BOOTH UI</div></div><pre id="test-result">pending</pre>
 <script>
-const tests=[],listeners=[],watchers=[],stored={};window.chrome=window.chrome||{};
-chrome.storage={onChanged:{addListener:l=>watchers.push(l)},sync:{get:(d,cb)=>cb({...d,mode:"heuristic",hideStyle:"bottom"}),set:(v,cb)=>cb?.()},local:{get:(d,cb)=>cb({...d,...structuredClone(stored)}),set:(v,cb)=>{const delta={};for(const [k,val] of Object.entries(v))delta[k]={oldValue:stored[k],newValue:val};Object.assign(stored,structuredClone(v));watchers.forEach(l=>l(delta,"local"));cb?.();}}};
+const tests=[],listeners=[],watchers=[],stored={},sync={mode:"heuristic",hideStyle:"bottom"};window.chrome=window.chrome||{};
+chrome.storage={onChanged:{addListener:l=>watchers.push(l)},sync:{get:(d,cb)=>cb({...d,...sync}),set:(v,cb)=>{const delta={}; for(const [k,val] of Object.entries(v))delta[k]={oldValue:sync[k],newValue:val};Object.assign(sync,v);watchers.forEach(l=>l(delta,"sync"));cb?.()}},local:{get:(d,cb)=>cb({...d,...structuredClone(stored)}),set:(v,cb)=>{const delta={};for(const [k,val] of Object.entries(v))delta[k]={oldValue:stored[k],newValue:val};Object.assign(stored,structuredClone(v));watchers.forEach(l=>l(delta,"local"));cb?.();}}};
 chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(msg,cb)=>listeners[0](msg,{},cb)};
 const card=(id,shop)=>{const li=document.createElement("li");li.className="item-card";li.dataset.productId=id;li.dataset.productBrand=shop;li.innerHTML='<span class="item-card__title-anchor--multiline">Product '+id+'</span><a class="item-card__shop-name-anchor" href="https://'+shop+'.booth.pm/"><span class="item-card__shop-name">'+shop+'</span></a>';document.getElementById("list").append(li);return li;};
 const a=card("1","alpha"),b=card("2","beta"),c=card("3","gamma"),d=card("4","delta");
@@ -30,6 +30,10 @@ check("hiding above viewport preserves visual anchor",Math.abs(anchor.getBoundin
 await new Promise(r=>chrome.runtime.sendMessage({type:"manualAction",action:"hide",id:"102"},r));await pause(80);
 check("consecutive hides preserve viewport",Math.abs(anchor.getBoundingClientRect().top-before)<=2,[before,anchor.getBoundingClientRect().top]);
 check("two batches remain in native catalog with one archive",repl.querySelectorAll("li.item-card").length===122&&document.querySelectorAll("#booth-slop-hidden-section").length===1,repl.querySelectorAll("li.item-card").length);
+const borderlineCard=card("990","omega");borderlineCard.querySelector('.item-card__title-anchor--multiline').textContent='衣装30点セット';await pause(600);
+const mild=panel().querySelector('[data-act=filterStrength][data-level=mild]'),standard=panel().querySelector('[data-act=filterStrength][data-level=standard]');check('three strength controls in actual top panel',panel().querySelectorAll('[data-act=filterStrength]').length===3,false);
+standard?.click();await pause(100);check('standard hides rule borderline and saves settings',sync.borderlineBehavior==='hide'&&sync.r6Threshold===8&&getComputedStyle(borderlineCard).display==='none',sync);
+panel().querySelector('[data-act=filterStrength][data-level=mild]')?.click();await pause(100);check('mild restores rule borderline and retains manual hide',sync.borderlineBehavior==='badge'&&getComputedStyle(borderlineCard).display!=='none'&&getComputedStyle(first).display==='none',sync);
 panel().querySelector('[data-act=toggle]').click();await pause(100);check("OFF removes archive and restores native items",(!archive()||archive().hidden)&&getComputedStyle(first).display!=="none"&&getComputedStyle(second).display!=="none",archive()?.hidden);
 document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(t=>t.pass).length,total:tests.length,tests});
 })().catch(e=>{check("fixture exception",false,e.message);document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(t=>t.pass).length,total:tests.length,tests});});

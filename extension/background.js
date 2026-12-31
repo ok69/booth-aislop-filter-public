@@ -200,14 +200,14 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   function preferenceRequest(statusOnly) {
     return Promise.all([storageGet({ preferenceVotes: {}, activatedPreferenceModel: "" }),readCredentials()]).then(function (parts) {
       var local=Object.assign({},parts[0],parts[1]);
-      if (!local.preferenceToken) return { ok: false, error: "ローカルLayaの設定が必要です" };
+      if (!local.preferenceToken) return { ok: false, error: "個人フィルターの準備が必要です。投票は保存されています。" };
       var votes = Object.values(local.preferenceVotes || {}).filter(function (v) { return v && v.source === "explicit-preference"; });
       if (!statusOnly && !votes.length) return { ok: false, error: "まず商品に投票してください" };
       var target = "http://127.0.0.1:8765/preferences/" + (statusOnly ? "status" : "train");
       var opts = { method: statusOnly ? "GET" : "POST", headers: { "Authorization": "Bearer " + local.preferenceToken, "Content-Type": "application/json" } };
       if (!statusOnly) opts.body = JSON.stringify({ votes: votes });
       return fetchWithTimeout(target, opts, 8000).then(function (res) { return res.json().then(function (reply) {
-        if (!res.ok || !reply.ok) return { ok: false, error: reply.error || "ローカルLayaが更新を受け付けませんでした" };
+        if (!res.ok || !reply.ok) return { ok: false, error: reply.error || "個人フィルターの更新を受け付けられませんでした" };
         if (reply.state === "active" && /^booth-personal-[a-f0-9]{12}$/.test(reply.model || "") && reply.model !== local.activatedPreferenceModel) {
           return new Promise(function (resolve) {
             chrome.storage.sync.set({ backend: "laya", layaModel: reply.model, layaBaseUrl: "http://127.0.0.1:8000/v1", mode: "personal" }, function () {
@@ -217,7 +217,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
           });
         }
         return reply;
-      }); }).catch(function () { return { ok: false, error: "ローカルLaya更新サービスに接続できません" }; });
+      }); }).catch(function () { return { ok: false, error: "PC側の個人フィルター更新ツールを起動し、接続キーを確認してください。投票は保存されています。" }; });
     });
   }
 
@@ -720,6 +720,17 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   }
 
   function registerMessages() {
+    // Only fresh installs adopt the stronger initial display policy.
+    // Updates and pre-existing synchronized settings keep their prior values.
+    if (chrome.runtime.onInstalled) chrome.runtime.onInstalled.addListener(function(details){
+      if (!details || details.reason!=="install") return;
+      chrome.storage.sync.get({r6Threshold:null,borderlineBehavior:null},function(old){
+        var initial={};
+        if(old.r6Threshold===null)initial.r6Threshold=8;
+        if(old.borderlineBehavior===null)initial.borderlineBehavior="hide";
+        if(Object.keys(initial).length)chrome.storage.sync.set(initial);
+      });
+    });
     if(chrome.storage.onChanged)chrome.storage.onChanged.addListener(cacheSettingsChanged);
     if(chrome.permissions&&chrome.permissions.onRemoved)chrome.permissions.onRemoved.addListener(function(){cacheEpoch++;});
     chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
@@ -730,6 +741,21 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
         if(!trustedOptions(sender)){sendResponse({ok:false,error:"Not authorized"});return true;}
         var work=msg.type==="credentialEditor"?credentials().editor():saveCredentials(msg);
         work.then(sendResponse,function(){sendResponse({ok:false,error:"認証情報を安全に保存できませんでした"});});return true;
+      }
+      if (msg.type === "openPersonalSetup") {
+        chrome.runtime.openOptionsPage(function () { sendResponse({ok:!chrome.runtime.lastError}); });
+        return true;
+      }
+      if (msg.type === "savePersonalSetup") {
+        if (!trustedOptions(sender)) { sendResponse({ok:false,error:"Not authorized"});return true; }
+        // Preserve unrelated credentials and settings; do not train or switch modes.
+        var task = credentialQueue.then(async function () {
+          var current = await credentials().editor();
+          if (!current.ok) throw new Error("Credential read failure");
+          return credentials().save(Object.assign({},current.credentials,{preferenceToken:msg.token}),false);
+        });
+        credentialQueue=task.catch(function(){});
+        task.then(sendResponse,function(){sendResponse({ok:false,error:"接続キーを保存できませんでした"});}); return true;
       }
       if (msg.type === "applyPreferences" || msg.type === "preferenceStatus") {
         preferenceRequest(msg.type === "preferenceStatus").then(sendResponse, function () { sendResponse({ok:false,error:"更新状態を取得できません"}); });

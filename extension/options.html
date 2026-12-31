@@ -31,11 +31,27 @@
   <h1>BOOTH AISLOPフィルター — 設定（v0.3.0）</h1>
   <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
+  <section id="personalSetup" class="rules">
+    <h2>自分好みのフィルターを作る（試験機能）</h2>
+    <p>商品への「見たい・見たくない・分かんない」の投票を使い、あなた専用の判定を学習します。通常のフィルターと投票には追加ツールは不要です。</p>
+    <ol>
+      <li>BOOTHの商品一覧で好みの投票を貯めます。</li>
+      <li>Windows PC用の個人フィルター更新ツールを別途準備し、起動します。更新ツールは本拡張に同梱されていません（試験提供中）。お持ちでなければ、当面は投票を貯めておけます。</li>
+      <li>更新ツールが発行した接続キーを下に入力して保存します。</li>
+      <li>BOOTHへ戻り「好みを反映」を押します。投票はこのPC内の更新ツールだけに送信し、準備が完了したモデルが利用可能になります。</li>
+    </ol>
+    <label for="preferenceToken">個人フィルター更新ツールの接続キー</label>
+    <input type="password" id="preferenceToken" autocomplete="off">
+    <button id="savePersonalSetup">接続キーを保存</button>
+    <div id="personalSetupStatus" role="status"></div>
+    <p class="hint">学習にはLayaという判定モデルを利用します。更新ツール未導入でも、保存した投票を <a href="#exportPreferences">JSONで書き出す</a> ことができます。</p>
+  </section>
+
   <h2>判定モード</h2>
   <label class="inline"><input type="radio" name="mode" value="heuristic"> ルールのみ（無料・即時・オフライン）</label>
   <label class="inline"><input type="radio" name="mode" value="hybrid"> ルール優先＋補助モデル（要確認のみをモデルに送信・既定）</label>
   <label class="inline"><input type="radio" name="mode" value="model"> モデル優先・全件判定（表示候補の全件を設定したモデルに送信。内容ルールの強制非表示なし）</label>
-  <label class="inline"><input type="radio" name="mode" value="personal"> 個人Laya（試験・ローカル学習済みモデル）</label>
+  <label class="inline"><input type="radio" name="mode" value="personal"> 自分好みの判定（試験・PC内の学習済みモデル）</label>
   <label class="inline"><input type="radio" name="mode" value="llm"> 従来互換・ルール優先＋全未確定判定（旧LLMモード）</label>
   <p class="hint">ショップ非表示と個別の表示例外はどのモードでも有効です。既に非表示と決まったショップはモデル送信を省きます。</p>
 
@@ -73,9 +89,7 @@
     <button id="testLaya">Laya 接続テスト</button>
   </div>
   <div id="statusLaya"></div>
-  <label for="preferenceToken">好みの更新サービスの接続キー</label>
-  <input type="password" id="preferenceToken" autocomplete="off">
-  <div class="hint">PCで準備した個人化サービスの接続キー。投票はこのPCのみに送信します。</div>
+
 
   <h2>OpenAI互換API</h2>
   <p class="hint">Chat Completions 形式（<code>POST {baseUrl}/chat/completions</code>）のエンドポイント。確信度を返さないため、自動非表示の確信度しきい値は適用されません。</p>
@@ -171,7 +185,7 @@
   <div id="preferencePreview" role="status"></div>
   <button id="importPreferences" disabled>確認して好みの票を取り込む</button>
   <div id="statusPreferences" role="status"></div>
-  <p class="hint">同じ商品は新しい日時の票を保存し、同日時の食い違いは既存票を保持します。ここでは学習せず、拡張の「好みを反映」を押したときだけPC内のLaya更新を依頼します。</p>
+  <p class="hint">同じ商品は新しい日時の票を保存し、同日時の食い違いは既存票を保持します。ここでは学習せず、拡張の「好みを反映」を押したときだけPC内の個人フィルター更新を依頼します。</p>
 
   <div>
     <button class="primary" id="save">保存する</button>

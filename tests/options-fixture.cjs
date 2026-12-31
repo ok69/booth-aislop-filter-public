@@ -20,6 +20,7 @@ const selected=name=>document.querySelector('input[name="'+name+'"]:checked')?.v
 const select=(name,value)=>{document.querySelector('input[name="'+name+'"][value="'+value+'"]').checked=true};
 check('legacy display name is explicitly inactive and stable hostname shown',el('blockedShops').textContent.includes('旧表示名・未適用')&&el('blockedShops').textContent.includes('b.booth.pm'),el('blockedShops').textContent);
 check('legacy personal generation opens the personal pilot option',selected('mode')==='personal',selected('mode'));
+check('personal filter prerequisites precede technical settings',!!el('personalSetup')&&el('personalSetup').textContent.includes('投票')&&el('personalSetup').contains(el('preferenceToken'))&&!!el('savePersonalSetup'),!!el('personalSetup'));
 check('review defaults, R6 enabled and R7 disabled',el('modelHidePolicy').value==='review'&&el('rule-r6').checked&&!el('rule-r7').checked,[el('modelHidePolicy').value,el('rule-r6').checked,el('rule-r7').checked]);
 el('save').click();
 check('personal pilot without a token cannot save',syncWrites===0,syncWrites);

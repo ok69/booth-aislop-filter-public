@@ -184,3 +184,7 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
 #booth-slop-hidden-section .booth-slop-archive-row a { color: #1d4ed8; overflow-wrap: anywhere; }
 #booth-slop-hidden-section .booth-slop-archive-reason { margin: 3px 0; color: #52525b; overflow-wrap: anywhere; }
 #booth-slop-hidden-section .booth-slop-btn { border: 1px solid #d4d4d8; padding: 4px 10px; background:#fff; color:#18181b; border-radius:6px; cursor:pointer; }
+
+#booth-slop-panel .booth-slop-strength { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:8px 0; }
+#booth-slop-panel .booth-slop-strength .booth-slop-btn[aria-pressed="true"] { background:#1d4ed8; color:#fff; border-color:#1d4ed8; font-weight:700; }
+#booth-slop-panel .booth-slop-strength .booth-slop-btn:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
