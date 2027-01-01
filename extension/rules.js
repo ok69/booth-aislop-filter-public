@@ -153,7 +153,7 @@
         var d = digitless(it.title);
         if ((digitlessCounts[shop][d] || 0) >= 3) {
           strong.push(
-            "R1 連番シリーズ：タイトルが番号以外同一（" + shopCounts[shop] + "件表示中）"
+            "R1 連番シリーズ：タイトルが番号以外は同じ（" + shopCounts[shop] + "件表示中）"
           );
         }
       }
@@ -226,7 +226,7 @@
       if (n < t) return v;
       var reasons = (v.reasons || []).slice();
       reasons.push(
-        "R6 連投（大量）：同一ショップがこのページに" + n + "件（しきい値" + t + "件）"
+        "R6 連投（大量）：同一ショップがこのページに" + n + "件（" + t + "件以上で非表示）"
       );
       return { id: v.id, verdict: "hidden", reasons: reasons };
     });

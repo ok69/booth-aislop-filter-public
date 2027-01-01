@@ -35,7 +35,7 @@
       credentialReady=true;credentialError=!r||!r.ok;legacyPreferenceToken=r&&r.credentials?r.credentials.preferenceToken||"":"";
       credentialNames.forEach(function(k){var el=document.getElementById(k);el.value=r&&r.credentials?r.credentials[k]||"":"";el.disabled=credentialError;});
       var note=document.getElementById("credentialStatus");
-      note.textContent=credentialError?"保存済み認証情報を読み出せません。ルールのみは利用可能です。キーを再設定する場合はリセットしてください。":"認証情報はこのブラウザー内で暗号化保存されます。次回起動時の再入力は不要です。";
+      note.textContent=credentialError?"保存済み認証情報を読み出せません。ルールだけの判定は使えます。キーを再設定する場合はリセットしてください。":"認証情報はこのブラウザー内で暗号化保存されます。次回起動時の再入力は不要です。";
       document.getElementById("credentialReset").hidden=!credentialError;
     });
   }
@@ -163,7 +163,7 @@
     }
     BoothEndpointAccess.requestFor(baseUrl,chrome,function(allowed){
     if(!allowed){showStatus(statusTarget,"接続先が許可されていません。",false);return;}
-    showStatus(statusTarget, "接続テスト中…（1問だけ判定を投げます）", true);
+    showStatus(statusTarget, "接続テスト中…（1件だけ試しに判定します）", true);
     chrome.runtime.sendMessage(
       { type: "testSystemOne", baseUrl: baseUrl, apiKey: apiKey, model: model },
       function (resp) {
@@ -244,7 +244,7 @@
     var inactive=names.map(function(name){
       return '<div class="blocked-row"><span>'+escHtml(name)+'（旧表示名・未適用）</span> <button data-shop="'+escHtml(name)+'" data-act="unblock">削除</button></div>';
     });
-    blockedShopsEl.innerHTML=active.join("")+(names.length?'<p>旧表示名のリストは同名ショップ誤登録を避けるため未適用です。商品カードから対象ショップを確認して再登録してください。</p>':"")+inactive.join("");
+    blockedShopsEl.innerHTML=active.join("")+(names.length?'<p>同じ名前の別のショップを間違えて登録しないよう、旧表示名のリストは使っていません。商品カードから対象のショップを確認して、登録し直してください。</p>':"")+inactive.join("");
     blockedShopsEl.querySelectorAll("[data-act]").forEach(function(btn){
       btn.addEventListener("click",function(){
         var key=btn.getAttribute("data-key"),name=btn.getAttribute("data-shop");
@@ -298,19 +298,19 @@
     Object.values(votes||{}).forEach(function(v){
       if(v&&v.source==="explicit-preference"&&Object.prototype.hasOwnProperty.call(counts,v.choice))counts[v.choice]++;
     });
-    document.getElementById("preferenceStats").textContent="明示投票 "+(counts.show+counts.hidden+counts.borderline)+"件（★★★ "+counts.show+"・★★ "+counts.borderline+"・★ "+counts.hidden+"）";
+    document.getElementById("preferenceStats").textContent="投票 "+(counts.show+counts.hidden+counts.borderline)+"件（★★★ "+counts.show+"・★★ "+counts.borderline+"・★ "+counts.hidden+"）";
   }
   document.getElementById("exportPreferences").addEventListener("click",function(){
     chrome.storage.local.get({preferenceVotes:{}},function(l){
       try{
         var doc=BoothPreferenceIO.exportFile(l.preferenceVotes);
-        if(!doc.votes.length){showStatus(preferenceStatusEl,"まだ好みの投票がありません",false);return;}
+        if(!doc.votes.length){showStatus(preferenceStatusEl,"まだ好みの投票がありません。",false);return;}
         var json=JSON.stringify(doc);
         if(new TextEncoder().encode(json).length>BoothPreferenceIO.MAX_FILE_BYTES)throw Error("file size");
         var url=URL.createObjectURL(new Blob([json],{type:"application/json"})),a=document.createElement("a");
         a.href=url;a.download="booth-preference-v1.json";a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);
         showStatus(preferenceStatusEl,"好みの投票 "+doc.votes.length+"件を書き出しました。",true);
-      }catch{showStatus(preferenceStatusEl,"好みの投票を出力できません。件数・形式を確認してください。",false);}
+      }catch{showStatus(preferenceStatusEl,"好みの投票を書き出せません。件数・形式を確認してください。",false);}
     });
   });
   preferenceFileEl.addEventListener("change",async function(){
@@ -322,9 +322,9 @@
       var normalized=BoothPreferenceIO.normalizeFile(JSON.parse(await f.text()));
       if(gen!==fileGeneration)return;
       selectedPreferenceFile={version:"preference-v1",votes:normalized.votes};
-      preferencePreviewEl.textContent="取り込み候補 "+normalized.votes.length+"件（ファイル内の重複 "+normalized.duplicates+"件）。日時を比較して保存します。";
+      preferencePreviewEl.textContent="取り込み候補 "+normalized.votes.length+"件（ファイル内の重複 "+normalized.duplicates+"件）。新しいほうの日時の票を保存します。";
       importPreferencesBtn.disabled=importBusy;
-    }catch{if(gen===fileGeneration)showStatus(preferenceStatusEl,"対応する preference-v1 JSONを選んでください。形式・日時・件数を確認してください。",false);}
+    }catch{if(gen===fileGeneration)showStatus(preferenceStatusEl,"preference-v1 形式のJSONを選んでください。形式・日時・件数を確認してください。",false);}
   });
   importPreferencesBtn.addEventListener("click",function(){
     if(importBusy||!selectedPreferenceFile)return;
@@ -333,12 +333,12 @@
     chrome.runtime.sendMessage({type:"manualAction",action:"importPreferences",document:doc},function(resp){
       importBusy=false;
       if(!resp||!resp.ok){
-        showStatus(preferenceStatusEl,"取り込みに失敗しました。既存票は変更されていません。",false);
+        showStatus(preferenceStatusEl,"取り込みに失敗しました。すでにある票は変更されていません。",false);
         importPreferencesBtn.disabled=!selectedPreferenceFile;return;
       }
       if(gen===fileGeneration){selectedPreferenceFile=null;preferenceFileEl.value="";preferencePreviewEl.textContent="";}
       importPreferencesBtn.disabled=!selectedPreferenceFile;
-      showStatus(preferenceStatusEl,"新規・更新 "+resp.changed+"件、既存維持 "+resp.unchanged+"件、同日時の食い違い "+resp.conflicts+"件。学習はまだ実行していません。",true);
+      showStatus(preferenceStatusEl,"新規・更新 "+resp.changed+"件、変更なし "+resp.unchanged+"件、同じ日時の票の食い違い "+resp.conflicts+"件。学習はまだしていません。",true);
       loadManualData();
     });
   });
@@ -358,7 +358,7 @@
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url;
-      a.download = "booth-gold-labels.json";
+      a.download = "booth-labels.json";
       a.click();
       if (URL.revokeObjectURL) URL.revokeObjectURL(url);
       showStatus(statusLabelsEl, "ラベルをJSONで書き出しました。", true);
@@ -366,7 +366,7 @@
   });
 
   document.getElementById("clearLabels").addEventListener("click", function () {
-    if (!window.confirm("ゴールドラベルをすべて削除します。よろしいですか？")) return;
+    if (!window.confirm("ラベルをすべて削除します。よろしいですか？")) return;
     chrome.runtime.sendMessage({ type: "manualAction", action: "clearLabels" }, function (resp) {
       if (!resp || !resp.ok) return showStatus(statusLabelsEl, "ラベル削除に失敗しました。", false);
       loadManualData();

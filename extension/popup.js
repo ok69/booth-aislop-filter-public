@@ -22,7 +22,7 @@
     }
     var backendLabel = stats.backend === "jev" ? "Jev"
       : stats.backend === "laya" ? "Laya（実験的）"
-      : stats.backend === "chat" ? "LLM" : "ヒューリスティック";
+      : stats.backend === "chat" ? "LLM" : "ルールのみ";
     statsEl.innerHTML =
       "<b>" + stats.total + "</b> 件中 <b>" + stats.hidden + "</b> 件非表示・<b>" +
       stats.borderline + "</b> 件要確認<br>" +
