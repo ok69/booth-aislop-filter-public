@@ -45,7 +45,7 @@
 </style>
 </head>
 <body>
-  <h1>ミルシグ for BOOTH — 設定（v0.3.8）</h1>
+  <h1>ミルシグ for BOOTH — 設定（v0.3.9）</h1>
   <p class="settings-links"><a href="manual.html" target="_blank" rel="noopener">使い方を見る</a> <span aria-hidden="true">・</span> <a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
   <nav class="settings-nav" aria-label="設定の種類">
@@ -75,6 +75,11 @@
   <input type="number" id="r6Threshold" min="2" max="30" step="1" value="8">
   <details class="feature-help" id="help-shop-volume"><summary>同じショップの商品が多いとき</summary><div class="hint">既定8件。非表示は今の一覧の中だけで有効で、ページや検索条件を変えると解除されます。商品の良し悪しとは関係ありません。</div><p><a href="manual.html#basic" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
 
+  <h2>ショップの実績表示</h2>
+  <label><input type="checkbox" id="shopAchievementEnabled" checked> 実績ありの目印を表示する</label>
+  <label for="shopAchievementThreshold">実績ありとする1商品の「スキ！」数</label>
+  <input type="number" id="shopAchievementThreshold" min="1" max="1000000000" step="1" value="5000">
+  <p class="hint">確認済みの商品が1件でもこの数以上なら、そのショップに目印を付けます（既定5,000）。販売数・品質ではありません。未確認のショップには目印を付けません。非表示判定には使いません。公開一覧で確認した数値を端末内に記録します。</p>
   <h2>表示まわり</h2>
   <label for="borderlineBehavior">ルールの要確認の扱い（モデルが保留にしたものには適用しません）</label>
   <select id="borderlineBehavior">
