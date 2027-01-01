@@ -38,7 +38,7 @@
 </style>
 </head>
 <body>
-  <h1>ミルシグ for BOOTH — 設定（v0.3.2）</h1>
+  <h1>ミルシグ for BOOTH — 設定（v0.3.3）</h1>
   <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
   <nav class="settings-nav" aria-label="設定の種類">
@@ -135,22 +135,33 @@
   <label class="inline"><input type="radio" name="mode" value="llm"> 旧方式（ルール優先＋未確定のものはすべてモデルへ）</label>
   <p class="hint">ショップの非表示と、1件ずつ表示に戻した商品は、どのモードでも有効です。既に非表示と決まったショップはモデルへの送信を省きます。</p>
 
-  <h2>利用する判定サービス</h2>
+  <h2>利用する判定モデル</h2>
+  <p class="hint" id="modelScope">ここで使うAIは、商品一覧のタイトル・カテゴリなどをもとに一覧を整理します。商品説明全文を詳しく確認したい場合は「購入前AIチェック」の依頼文を使い、普段使っているAIに相談してください。</p>
   <p class="hint">外部モデルを使う場合は、接続先のHTTPSホストだけをブラウザーに許可します。HTTPはこのPCのlocalhostと127.0.0.1だけです。ルールのみの場合は外部通信しません。</p>
-  <label class="inline"><input type="radio" name="backend" value="jev"> Jev（TypeSafeのオンライン判定サービス）</label>
-  <label class="inline"><input type="radio" name="backend" value="laya"> Laya（PC内で動かす判定モデル）</label>
-  <label class="inline"><input type="radio" name="backend" value="chat"> その他の対応API（上級者向け）</label>
+  <fieldset id="systemOneBackendGroup">
+    <legend>System One（選択式の判定）</legend>
+    <label class="inline"><input type="radio" name="backend" value="jev"> Jev（TypeSafe・推奨）</label>
+    <label class="inline"><input type="radio" name="backend" value="laya"> Laya（ローカル・実験的）</label>
+    <p class="hint" id="systemOneScope">商品ごとの選択式質問を送る方式です。JevとLayaは一覧整理用の共通判定基準を使います。確信度が返る場合は確認の目安にできます。</p>
+  </fieldset>
+  <fieldset id="chatBackendGroup">
+    <legend>会話型API（上級者向け）</legend>
+    <label class="inline"><input type="radio" name="backend" value="chat"> OpenAI互換API（Chat Completions）</label>
+    <p class="hint" id="chatScope">会話型モデル向けの別の依頼文でJSON判定を受け取ります。System Oneの確信度とは同じ扱いにしません。</p>
+  </fieldset>
   <div class="hint">モデル連携は任意です。判定の結果はあくまで推定で、非表示が正しいとは限りません。</div>
 
   <div class="hint" id="credentialStatus" role="status">認証情報を確認しています。</div>
   <button type="button" id="credentialReset" hidden>認証情報の保存を初期化</button>
   <p class="hint">モデル通信を有効にすると、表示中の商品のID・タイトル・ショップ・価格・カテゴリ・一覧の中での件数を、設定した接続先に送信します。投票のJSONは送信しません。モデルを使うかどうかは任意です。利用料金とキーの管理はご自身でお願いします。</p>
   <section id="backendJev">
-  <h2>Jev（TypeSafe）</h2>
+  <h2>Jev（TypeSafe・推奨）</h2>
+  <p class="hint">System Oneのオンラインサービスです。利用にはTypeSafeのAPIキーが必要です。</p>
   <label for="jevBaseUrl">Base URL</label>
   <input type="text" id="jevBaseUrl" placeholder="https://api.typesafe.ai/v1">
   <label for="jevModel">モデル</label>
   <input type="text" id="jevModel" placeholder="jev-latest">
+  <div class="hint">通常は初期値を使い、変更する場合は提供元で指定されたモデルIDを入力してください。</div>
   <label for="jevApiKey">APIキー</label>
   <input type="password" id="jevApiKey" autocomplete="off" placeholder="TypeSafeのキー">
   <div class="hint">キーは <code>console.typesafe.ai/keys</code> で発行できます。APIキーはこのPCのブラウザープロファイルに暗号化保存され、同期されません。端末やプロファイルそのものが乗っ取られた場合までは防げません。外部サービスの利用料金は各提供者の案内をご確認ください。</div>
@@ -202,7 +213,7 @@
   </select>
   <label for="autoHideConfidence">試験用確信度：<span id="autoHideConfidenceVal">0.70</span></label>
   <input type="range" id="autoHideConfidence" min="0.5" max="0.95" step="0.05" value="0.7">
-  <div class="hint">モデルの確信度はまだ調整されていないため、しきい値を選んだ場合にだけ使います。確信度が不明・低いものは要確認にします。</div>
+  <div class="hint">System Oneの確信度はまだ較正されていないため、しきい値を選んだ場合にだけ使います。確信度が不明・低いものは要確認にします。会話型APIにはこのしきい値を適用しません。</div>
 
   <h2>判定結果のキャッシュ期間</h2>
   <label for="cacheTtlHours">キャッシュの有効期間</label>
