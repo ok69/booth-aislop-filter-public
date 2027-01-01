@@ -744,8 +744,9 @@
   function ensurePanel() {
     var panel=document.getElementById(PANEL_ID),created=!panel;
     if(created){panel=document.createElement("div");panel.id=PANEL_ID;}
-    var list=findListContainer(),docked=settings.hideStyle==="bottom"&&list!==document.body&&!!list.parentElement;
+    var list=findListContainer(),docked=list!==document.body&&!!list.parentElement;
     panel.classList.toggle("booth-slop-docked",docked);
+    panel.hidden=!docked;
     if(docked){
       if(panel.nextElementSibling!==list)list.parentElement.insertBefore(panel,list);
     }else if(panel.parentElement!==document.body)document.body.appendChild(panel);

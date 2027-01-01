@@ -1,11 +1,9 @@
 /* BOOTH AISLOPフィルター — content styles (booth-slop-* namespace) */
 #booth-slop-panel {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 2147483647;
-  width: 320px;
-  max-width: calc(100vw - 32px);
+  position: static;
+  z-index: auto;
+  width: auto;
+  max-width: 100%;
   background: #18181b;
   color: #fafafa;
   border: 1px solid #3f3f46;
@@ -167,9 +165,12 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
 /* The packed catalog mode keeps both controls and archive out of the
    native BOOTH card grid and does not overlay product imagery. */
 #booth-slop-panel.booth-slop-docked {
-  position: static; width: auto; min-width: 0; max-width: 100%;
+  /* Static flex items also honor z-index. Do not compete with native BOOTH menus. */
+  position: static; z-index: auto; width: auto; min-width: 0; max-width: 100%;
   grid-column: 1 / -1; flex: 0 0 100%;
-  margin: 10px 0; box-sizing: border-box; box-shadow: none;
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px;
+  margin: 6px 0; padding: 8px 10px; box-sizing: border-box; box-shadow: none;
+  background:#fff; color:#253342; border:1px solid #cbd5e1; border-radius:8px;
 }
 #booth-slop-hidden-section {
   width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
@@ -191,3 +192,15 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
 
 #booth-slop-panel .booth-slop-profile-label {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0;min-width:0}
 #booth-slop-profile-select{max-width:100%;min-height:36px;font:inherit;overflow:hidden}
+
+#booth-slop-panel[hidden]{display:none!important}
+#booth-slop-panel.booth-slop-docked .booth-slop-head{flex:0 1 auto;gap:6px;min-width:0}
+#booth-slop-panel.booth-slop-docked .booth-slop-sub{margin:0;color:#475569;min-width:0;overflow-wrap:anywhere}
+#booth-slop-panel.booth-slop-docked .booth-slop-strength,#booth-slop-panel.booth-slop-docked .booth-slop-profile-label{margin:0;gap:4px;min-width:0}
+#booth-slop-panel.booth-slop-docked .booth-slop-btn{min-height:30px;padding:4px 8px;background:#f8fafc;color:#253342;border-color:#cbd5e1}
+#booth-slop-panel.booth-slop-docked .booth-slop-btn:hover{background:#e2e8f0}
+#booth-slop-panel.booth-slop-docked .booth-slop-strength .booth-slop-btn[aria-pressed="true"]{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+#booth-slop-panel.booth-slop-docked .booth-slop-list{flex:1 0 100%;min-width:0;border-color:#cbd5e1}
+#booth-slop-panel.booth-slop-docked .booth-slop-row a{color:#1d4ed8}
+#booth-slop-panel.booth-slop-docked .booth-slop-err,#booth-slop-panel.booth-slop-docked .booth-slop-why{color:#9f1239}
+#booth-slop-panel.booth-slop-docked #booth-slop-profile-select{min-height:30px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#253342;max-width:100%}
