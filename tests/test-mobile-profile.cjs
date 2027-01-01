@@ -6,7 +6,7 @@ const card=(id,cat,title)=>'<li class="item-card" data-product-id="'+id+'" data-
 const html='<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0}.market-items ul{padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.item-card{min-width:0;list-style:none}</style><div class="market-items"><ul>'+card(1,'3D衣装','かわいい衣装')+card(2,'ソフトウェア','便利ツール')+card(3,'3D衣装','量産衣装')+'</ul></div>';
 (async()=>{const b=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE||undefined,headless:true});try{
 const c=await b.newContext({viewport:{width:320,height:640},isMobile:true,hasTouch:true});
-let state={};await c.exposeBinding('readState',(_,k,d)=>structuredClone(state[k]??d));await c.exposeBinding('writeState',(_,k,v)=>{state[k]=structuredClone(v);});
+let state={mirusigFilterProfiles:{active:"",profiles:[{schema:"mirusig-filter-profile-v1",name:"衣装・アバター探し",r6Threshold:19,includeCategories:["3D衣装","3Dキャラクター"]}]}};await c.exposeBinding('readState',(_,k,d)=>structuredClone(state[k]??d));await c.exposeBinding('writeState',(_,k,v)=>{state[k]=structuredClone(v);});
 await c.addInitScript(()=>{window.GM={getValue:async(k,d)=>readState(k,d),setValue:async(k,v)=>writeState(k,v),addStyle:async(css)=>{const s=document.createElement('style');s.textContent=css;document.head.append(s)}}});
 await c.route('https://booth.pm/**',r=>r.fulfill({contentType:'text/html',body:html}));
 const p=await c.newPage();p.setDefaultTimeout(5000);await p.goto('https://booth.pm/ja/search/VRChat?sort=new');const inject=()=>p.addScriptTag({path:path.join(root,'mobile/mirusig-mobile.user.js')});await inject();await p.locator('#mirusig-mobile-toolbar').waitFor();
@@ -15,6 +15,7 @@ await count(0);
 await p.locator('#mirusig-mobile-profile').selectOption('衣装・アバター探し');await count(1);console.log('PASS built-in purpose profile changes visible listing');
 await p.locator('#mirusig-mobile-profile').selectOption('');await count(0);console.log('PASS default unchanged');
 await p.locator('#mirusig-mobile-profile-manager summary').click();
+await p.locator("#mirusig-mobile-profile-manager button[data-profile-action=add-presets]").click();await p.waitForFunction(()=>document.querySelector("#mirusig-mobile-profile").options.length===14);assert.equal(state.mirusigFilterProfiles.profiles[0].r6Threshold,19);assert.equal(state.mirusigFilterProfiles.active,"");console.log("PASS add presets without modifying existing profile");
 const editor=p.locator('#mirusig-mobile-profile-manager textarea');await editor.fill(JSON.stringify(doc));await p.locator('#mirusig-mobile-profile-manager button[data-profile-action=save]').click();await count(2);
 assert.equal(await p.locator('#mirusig-mobile-profile').inputValue(),doc.name);console.log('PASS valid pasted JSON saves and applies');
 assert.equal(state.mirusigFilterProfiles?.active,doc.name);assert.ok(!state['mirusig-mobile-v1']?.profileState);console.log('PASS independent profile storage never overwrites existing manual-hide state');

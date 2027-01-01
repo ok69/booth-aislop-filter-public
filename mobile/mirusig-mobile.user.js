@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name ミルシグ for BOOTH (モバイル試用版)
 // @namespace https://github.com/ok69/mirusig-booth-assist
-// @version 0.1.3
+// @version 0.1.4
 // @updateURL https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js
 // @downloadURL https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js
 // @description BOOTHの商品一覧を見やすくする端末内のルールフィルター
@@ -416,13 +416,32 @@
   function examples(){return [
     validate({schema:SCHEMA,name:"衣装・アバター探し",includeCategories:["3D衣装","3Dキャラクター"]}),
     validate({schema:SCHEMA,name:"ワールド制作",rules:{r3:false,r4:false,r6:false},includeKeywords:["ワールド","world","環境","建物","家具","背景","ステージ"]}),
-    validate({schema:SCHEMA,name:"ソフトウェア探し",includeCategories:["ソフトウェア","ツール・スクリプト"]})
+    validate({schema:SCHEMA,name:"ソフトウェア探し",includeCategories:["ソフトウェア","ツール・スクリプト"]}),
+    validate({schema:SCHEMA,name:"アバター本体",includeCategories:["3Dキャラクター"]}),
+    validate({schema:SCHEMA,name:"衣装だけ",includeCategories:["3D衣装"]}),
+    validate({schema:SCHEMA,name:"髪型・ヘア",includeCategories:["3D髪型","3D装飾品","3D衣装","3Dキャラクター","3Dモデル（その他）"],includeKeywords:["ヘア","髪型","hair","前髪","ボブ","ポニーテール","ウィッグ","wig","ツインテール"]}),
+    validate({schema:SCHEMA,name:"アクセサリー・装飾品",includeCategories:["3D装飾品"]}),
+    validate({schema:SCHEMA,name:"メイク・テクスチャ",includeCategories:["3Dテクスチャ"]}),
+    validate({schema:SCHEMA,name:"ポーズ・モーション",includeCategories:["3Dモーション・アニメーション"]}),
+    validate({schema:SCHEMA,name:"ギミック・エフェクト",includeCategories:["3Dツール・システム","3D小道具","3D装飾品","3Dモーション・アニメーション"],includeKeywords:["ギミック","gimmick","エフェクト","effect","パーティクル","particle","udon"]}),
+    validate({schema:SCHEMA,name:"小道具・家具",includeCategories:["3D小道具"]}),
+    validate({schema:SCHEMA,name:"ワールド・環境素材",includeCategories:["3D環境・ワールド"]}),
+    validate({schema:SCHEMA,name:"Unity・Blender制作ツール",includeCategories:["ソフトウェア","3Dツール・システム","ツール・スクリプト"],includeKeywords:["Unity","Blender","エディタ拡張","editor extension","アドオン","add-on","addon"]})
   ];}
   function cleanStore(v){
     if(v==null)return {active:"",profiles:examples()};
     const profiles=[],names=new Set();
     if(obj(v)&&Array.isArray(v.profiles))for(const p of v.profiles.slice(0,MAX)){try{const x=validate(p);if(!names.has(x.name)){profiles.push(x);names.add(x.name);}}catch(_){}}
     return {active:obj(v)&&names.has(v.active)?v.active:"",profiles};
+  }
+  // Explicit add: never overwrite custom profiles, change selection, or resurrect a removed preset automatically.
+  function addExamples(store){
+    const s=cleanStore(store),names=new Set(s.profiles.map(p=>p.name));
+    for(const p of examples()){
+      if(s.profiles.length>=MAX)break;
+      if(!names.has(p.name)){s.profiles.push(p);names.add(p.name);}
+    }
+    return s;
   }
   const active=s=>s.profiles.find(p=>p.name===s.active)||null;
   function select(store,name){const s=cleanStore(store);if(name!==""&&!s.profiles.some(p=>p.name===name))throw Error("プロファイルが見つかりません。");s.active=name;return s;}
@@ -441,7 +460,7 @@
     if(p.includeKeywords.length&&text&&!matched(p.includeKeywords,x=>text.includes(x)))return {hidden:true,reasons:["目的別：検索語に一致しない"]};
     return pass;
   }
-  const api={SCHEMA,KEY,MAX,validate,parse,exportJSON,cleanStore,active,select,upsert,remove,withStrength,evaluate};
+  const api={SCHEMA,KEY,MAX,validate,parse,exportJSON,cleanStore,addExamples,active,select,upsert,remove,withStrength,evaluate};
   root.BoothFilterProfile=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
 // Shared, local-only manager UI. No user-supplied markup, no automatic LLM calls.
@@ -471,12 +490,13 @@
     button("download","JSONファイル保存",()=>{try{const json=P.exportJSON(P.active(state)||base());text.value=json;const url=URL.createObjectURL(new Blob([json],{type:"application/json"}));const a=node("a");a.href=url;a.download="mirusig-filter-profile.json";host.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent="JSONファイルを書き出しました。";}catch(e){status.textContent=e.message||"コピーで保存してください。";}});
     const copy=button("copy","コピー",async()=>{try{await navigator.clipboard.writeText(text.value);status.textContent="コピーしました。";}catch(_){text.focus();text.select();status.textContent="選択した内容をコピーしてください。";}});
     const prompt=button("prompt","LLMへの依頼文",()=>{try{const json=P.exportJSON(P.active(state)||base());text.value="私のBOOTHでの閲覧目的を質問しながら、次のミルシグ用JSONを編集してください。実行コード・正規表現は不要です。schemaは固定し、nameを付け、rulesはr1〜r7のtrue/false。R1=同一ショップの連番シリーズ、R2=連番かつ大量点数、R3=キーワード詰め込み、R4=30点以上の大量パック、R5=同一ショップの連投テンプレート、R6=直近60商品で同じショップが閾値以上、R7=似たタイトル連投（試験）。r6Thresholdは2〜30、borderlineBehaviorはbadge（要確認を表示）かhide（非表示）。目的に合う商品まで消さないようにルールを選んでください。includeCategories/excludeCategoriesはBOOTHの実際のカテゴリ表記の完全一致、includeKeywords/excludeKeywordsは商品名・カテゴリのリテラル部分一致。同一配列はOR、include条件同士はAND、exclude優先。空配列は指定なし。各配列30項目、名前48文字以内、語80文字以内。JSONのみを返してください。\n"+json;status.textContent="この依頼文をコピーし、使いたいLLMに貼り付けてください。";}catch(e){status.textContent=e.message;}});
+    const presets=button("add-presets","未登録のプリセットを追加",()=>run(s=>P.addExamples(s),"追加しました。既存の設定はそのままです（上限20件）。"));
     const del=button("delete","選択中を削除",()=>{const p=P.active(state);if(p)run(s=>P.remove(s,p.name),"削除しました。");});
     host.append(label,help,field,fileLabel,row,status);
-    function refresh(next){state=P.cleanStore(next);fillSelect(select,state);del.disabled=busy||!P.active(state);}
-    async function run(change,message){if(busy)return;busy=true;save.disabled=true;select.disabled=true;del.disabled=true;
+    function refresh(next){state=P.cleanStore(next);fillSelect(select,state);del.disabled=busy||!P.active(state);presets.disabled=busy||P.addExamples(state).profiles.length===state.profiles.length;}
+    async function run(change,message){if(busy)return;busy=true;save.disabled=true;select.disabled=true;del.disabled=true;presets.disabled=true;
       try{refresh(await mutate(change));status.textContent=message;}catch(e){status.textContent=e.message||"設定を保存できませんでした。";refresh(state);}
-      finally{busy=false;save.disabled=false;select.disabled=false;del.disabled=!P.active(state);}
+      finally{busy=false;save.disabled=false;select.disabled=false;del.disabled=!P.active(state);presets.disabled=P.addExamples(state).profiles.length===state.profiles.length;}
     }
     select.addEventListener("change",()=>{const n=select.value;run(s=>P.select(s,n),"切り替えました。");});
     text.addEventListener("input",()=>text.removeAttribute("aria-invalid"));
