@@ -29,6 +29,13 @@
   #preferenceAiPrompt:not([hidden]){display:block;width:100%;box-sizing:border-box;min-height:120px;padding:8px;font:inherit;font-size:16px;border:1px solid #888;border-radius:6px}
   #mirusig-profile-options .mirusig-profile-actions{display:flex;gap:6px;flex-wrap:wrap}
   #mirusig-profile-options button{min-height:48px}
+  .settings-links { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .settings-links a,.feature-help a { color:#1e40af; text-underline-offset:3px; }
+  .feature-help { margin:8px 0 12px; border:1px solid #e4e4e7; border-radius:8px; background:#fff; padding:0 12px; }
+  .feature-help summary { padding:9px 0; min-height:24px; box-sizing:border-box; cursor:pointer; color:#3f3f46; font-size:13px; font-weight:600; }
+  .feature-help summary:focus-visible,.settings-links a:focus-visible { outline:2px solid #2563eb; outline-offset:3px; }
+  .feature-help p { color:#52525b; margin:0 0 10px; font-size:13px; }
+  @media(pointer:coarse){ .feature-help summary { min-height:44px; } }
   [hidden] { display:none !important; }
   .settings-nav { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; border-bottom:1px solid #d4d4d8; padding-bottom:12px; }
   .settings-nav button { margin:0; padding:8px 12px; }
@@ -38,8 +45,8 @@
 </style>
 </head>
 <body>
-  <h1>ミルシグ for BOOTH — 設定（v0.3.4）</h1>
-  <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
+  <h1>ミルシグ for BOOTH — 設定（v0.3.5）</h1>
+  <p class="settings-links"><a href="manual.html" target="_blank" rel="noopener">使い方を見る</a> <span aria-hidden="true">・</span> <a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
   <nav class="settings-nav" aria-label="設定の種類">
     <button type="button" id="navBasic" aria-pressed="true">基本</button>
@@ -50,7 +57,7 @@
   <p>標準の一覧整理はインストール直後から使えます。追加ソフトやAPIキーは不要です。非表示の強さは商品一覧でいつでも調整できます。</p>
   <h2>閲覧目的のプロファイル</h2>
   <details><summary>プロファイルを管理（JSON取り込み・書き出し）</summary><div id="mirusig-profile-options"></div></details>
-  <p class="hint">目的別プロファイルが有効な間はそのルールが優先されます。下の基本設定は「普段用」に戻したときに使われます。</p>
+  <details class="feature-help" id="help-profiles"><summary>プロファイルとは？</summary><p class="hint">目的別プロファイルが有効な間はそのルールが優先されます。下の基本設定は「普段用」に戻したときに使われます。</p><p><a href="manual.html#profile" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
   <h2>商品名などのルール（R1〜R5）</h2>
   <div class="rules">
     <label><input type="checkbox" id="rule-r1"> <b>R1 連番シリーズ</b>：同一ショップの商品が一覧に4件以上あり、タイトルが番号以外は同じ</label>
@@ -60,13 +67,13 @@
     <label><input type="checkbox" id="rule-r5"> <b>R5 連投テンプレート</b>（要確認どまり）：同一ショップの3件以上が書式（前置き＋括弧書き）で完全一致</label>
     <label><input type="checkbox" id="rule-r7"> <b>似たタイトルの連投（試験）</b>：同じショップ内で3件以上の似たタイトルを要確認にする。既定はオフ。</label>
   </div>
-  <p class="hint">ルール優先モードで非表示になるのは、<b>R1、または R2〜R4 のうち2つ以上に当てはまるもの</b>です。1つだけ当てはまるものは要確認になります。非表示にしたものは一覧の下の「非表示の商品」に理由つきで残り、1件ずつ表示に戻せます。</p>
+  <details class="feature-help" id="help-rules"><summary>ルールの判定について</summary><p class="hint">ルール優先モードで非表示になるのは、<b>R1、または R2〜R4 のうち2つ以上に当てはまるもの</b>です。1つだけ当てはまるものは要確認になります。非表示にしたものは一覧の下の「非表示の商品」に理由つきで残り、1件ずつ表示に戻せます。</p><p><a href="manual.html#basic" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
 
   <h2>ショップの一覧表示量の調整（全モード共通）</h2>
   <label><input type="checkbox" id="rule-r6"> 同一ショップの商品が多数並ぶ場合に非表示（R6）</label>
   <label for="r6Threshold">直近60商品以内のしきい値</label>
   <input type="number" id="r6Threshold" min="2" max="30" step="1" value="8">
-  <div class="hint">既定8件。非表示は今の一覧の中だけで有効で、ページや検索条件を変えると解除されます。商品の良し悪しとは関係ありません。</div>
+  <details class="feature-help" id="help-shop-volume"><summary>同じショップの商品が多いとき</summary><div class="hint">既定8件。非表示は今の一覧の中だけで有効で、ページや検索条件を変えると解除されます。商品の良し悪しとは関係ありません。</div><p><a href="manual.html#basic" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
 
   <h2>表示まわり</h2>
   <label for="borderlineBehavior">ルールの要確認の扱い（モデルが保留にしたものには適用しません）</label>
@@ -86,6 +93,7 @@
     <option value="compact">簡潔（非表示一覧はタイトルのみ）</option>
   </select>
 
+  <details class="feature-help" id="help-display"><summary>表示の違い</summary><p>非表示の商品は下部にまとめるか、元の場所で1行に折りたたむか選べます。完全非表示でも、フィルターをOFFにすれば一覧に戻ります。</p><p><a href="manual.html#basic" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
   <h2>手動非表示の管理</h2>
   <p class="hint">カードの「隠す」「このショップを隠す」と、折りたたみ行・パネルの「戻す」は、すべてローカルに手動操作の履歴として保存されます。外部送信されません。</p>
   <h3>ブロック中のショップ</h3>
@@ -97,7 +105,7 @@
   <button type="button" id="importBlocklist" disabled>確認してショップを追加</button>
   <div id="statusBlocklist" role="status"></div>
   <div class="hint">同じショップは現在の設定を優先し、追加だけ行います。新規追加ショップの個別復元は解除されます。BOOTH公式の非表示設定には書き込みません。</div>
-  <div class="hint">R6（連投）はページごとの自動判定で、ショップをブロックリストに入れることはしません。こちらは利用者自身が選んだブロックリストです。削除すると、そのショップは次回から再び表示されます。商品を1件だけ戻しても、ショップ全体のブロックは解けません。</div>
+  <details class="feature-help" id="help-blocklist"><summary>ショップ非表示とルールの違い</summary><div class="hint">R6（連投）はページごとの自動判定で、ショップをブロックリストに入れることはしません。こちらは利用者自身が選んだブロックリストです。削除すると、そのショップは次回から再び表示されます。商品を1件だけ戻しても、ショップ全体のブロックは解けません。</div><p><a href="manual.html#basic" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
   <h3>手動操作の履歴</h3>
   <div id="labelStats"></div>
   <div>
@@ -117,11 +125,11 @@
   <div id="preferencePreview" role="status"></div>
   <button id="importPreferences" disabled>確認して好みの票を取り込む</button>
   <div id="statusPreferences" role="status"></div>
-  <p class="hint">同じ商品は新しい日時の票を保存し、同じ日時の票が食い違っている場合は、すでにある票を残します。投票だけで表示内容は変わりません。</p>
+  <details class="feature-help" id="help-votes"><summary>投票JSONを取り込むとき</summary><p class="hint">同じ商品は新しい日時の票を保存し、同じ日時の票が食い違っている場合は、すでにある票を残します。投票だけで表示内容は変わりません。</p><p><a href="manual.html#votes" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
   <h2>投票を使って自分好みのルールを作る</h2>
   <p>投票JSONを書き出し、下の依頼文と一緒に普段使っているAIに渡してください。AIが作ったプロファイルJSONを「基本」のプロファイル管理から確認して取り込むと、一覧表示に反映できます。</p>
   <button id="copyPreferencePrompt" type="button">AIへの調整依頼文をコピー</button>
-  <p class="hint">依頼文には現在のプロファイル設定を含めます。投票JSON・APIキーは含みません。AIへの送信はご自身の操作で行います。</p>
+  <details class="feature-help" id="help-ai-tuning"><summary>AIに送る情報と送らない情報</summary><p class="hint">依頼文には現在のプロファイル設定を含めます。投票JSON・APIキーは含みません。AIへの送信はご自身の操作で行います。</p><p><a href="manual.html#votes" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
   <textarea id="preferenceAiPrompt" aria-label="AIへの調整依頼文" rows="8" readonly hidden></textarea>
   <div id="statusPreferencePrompt" role="status"></div>
 
@@ -150,6 +158,7 @@
     <p class="hint" id="chatScope">会話型モデル向けの別の依頼文でJSON判定を受け取ります。System Oneの確信度とは同じ扱いにしません。</p>
   </fieldset>
   <div class="hint">モデル連携は任意です。判定の結果はあくまで推定で、非表示が正しいとは限りません。</div>
+  <details class="feature-help" id="help-models"><summary>モデルを選ぶ目安</summary><p>Jevはオンラインの選択式判定、Layaは自分のPCに用意した実験的なモデルです。OpenAI互換APIは対応サービスの会話型モデルを選ぶ上級者向けの設定です。設定しなくても基本機能は使えます。</p><p><a href="manual.html#ai" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
 
   <div class="hint" id="credentialStatus" role="status">認証情報を確認しています。</div>
   <button type="button" id="credentialReset" hidden>認証情報の保存を初期化</button>
@@ -213,7 +222,7 @@
   </select>
   <label for="autoHideConfidence">試験用確信度：<span id="autoHideConfidenceVal">0.70</span></label>
   <input type="range" id="autoHideConfidence" min="0.5" max="0.95" step="0.05" value="0.7">
-  <div class="hint">System Oneの確信度はまだ較正されていないため、しきい値を選んだ場合にだけ使います。確信度が不明・低いものは要確認にします。会話型APIにはこのしきい値を適用しません。</div>
+  <details class="feature-help" id="help-model-hide"><summary>確信度と要確認の扱い</summary><div class="hint">System Oneの確信度はまだ較正されていないため、しきい値を選んだ場合にだけ使います。確信度が不明・低いものは要確認にします。会話型APIにはこのしきい値を適用しません。</div><p><a href="manual.html#ai" target="_blank" rel="noopener">使い方を詳しく見る</a></p></details>
 
   <h2>判定結果のキャッシュ期間</h2>
   <label for="cacheTtlHours">キャッシュの有効期間</label>

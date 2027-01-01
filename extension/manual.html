@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ミルシグ for BOOTH — 使い方</title>
+<link rel="icon" href="icons/icon32.png">
+<style>
+:root{--ink:#25323b;--muted:#52636c;--accent:#176c65;--paper:#f5f7f7;--line:#dce4e3;--surface:#fff;font-family:system-ui,"Yu Gothic UI","Hiragino Sans",sans-serif;color:var(--ink);background:var(--paper);line-height:1.7}
+*{box-sizing:border-box}body{margin:0;overflow-wrap:break-word}main{max-width:860px;margin:auto;padding:28px 20px 40px}header{display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:24px}header img{border-radius:12px;flex:none}header p{margin:0;color:var(--muted);font-size:.82rem}.eyebrow{font-size:.78rem;font-weight:700;color:var(--accent);letter-spacing:.12em}h1{font-family:"Yu Mincho","Hiragino Mincho ProN",serif;font-size:clamp(1.6rem,1.2rem + 2vw,2.4rem);line-height:1.3;margin:2px 0 4px}h2{font-size:1.38rem;line-height:1.45;margin:0 0 12px;color:var(--ink);text-wrap:balance}h3{font-size:1rem;margin:14px 0 6px}p,li{font-size:.97rem}p{margin:8px 0}ol,ul{padding-left:1.55rem;margin:6px 0}li+li{margin-top:5px}a{color:#12655e;text-underline-offset:3px;overflow-wrap:anywhere}a:focus-visible{outline:3px solid #2764aa;outline-offset:3px}nav{background:white;border:1px solid var(--line);padding:12px 16px;margin:16px 0 22px;border-radius:10px}nav ul{display:flex;flex-wrap:wrap;gap:5px 18px;list-style:none;padding:0}nav li{margin:0}nav a{display:inline-flex;align-items:center;min-height:34px;font-size:.9rem}section{background:white;border:1px solid var(--line);border-radius:12px;padding:24px;margin:16px 0;scroll-margin-top:16px}section .chapter{color:var(--accent);font-weight:700;font-size:.76rem;letter-spacing:.1em;margin:0 0 4px}.callout{background:#eaf3f1;border-left:4px solid var(--accent);padding:10px 14px;margin:12px 0;border-radius:4px}code{background:#f0f3f3;border-radius:4px;padding:2px 4px;overflow-wrap:anywhere;font-size:.88em}figure{margin:12px 0 8px;break-inside:avoid}figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:5px}figcaption{font-size:.77rem;color:var(--muted);margin-top:5px}figure.settings img{max-width:640px;margin:auto}div.compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}figure h3{margin:0 0 4px;font-size:.9rem}.step{font-weight:650}.small{font-size:.82rem;color:var(--muted)}footer{font-size:.82rem;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;margin-top:20px}
+@media(max-width:560px){main{padding:16px 12px}section{padding:16px}div.compare{grid-template-columns:1fr}header{gap:10px}header img{width:64px;height:64px}nav a{min-height:44px}}
+@media print {
+ @page{size:A4;margin:13mm 15mm} :root{background:#fff;font-size:10pt;line-height:1.48}main{max-width:none;margin:0;padding:0}header{margin:0 0 9mm;padding-bottom:4mm}header img{width:58px;height:58px}nav{margin:0 0 5mm;padding:3mm}nav a{min-height:0}nav li{font-size:9pt}section{border:0;padding:0;margin:0;break-before:page;border-radius:0}#install{break-before:auto}h1{font-size:24pt}h2{font-size:19pt}h3{font-size:12pt}p,li{font-size:10pt}figure.settings img{max-height:140mm;width:auto;max-width:100%;object-fit:contain}div.compare{grid-template-columns:1fr 1fr;gap:4mm}footer{break-inside:avoid}.callout{padding:3mm 4mm}a{text-decoration:none;color:#176c65}figure{margin:3mm 0}figcaption{font-size:8.5pt}section h2{border-bottom:1px solid var(--line);padding-bottom:2mm}
+}
+</style>
+</head>
+<body>
+<main>
+<header><img src="icons/icon128.png" width="78" height="78" alt=""><div><p class="eyebrow">MIRUSIG　USER GUIDE</p><h1>ミルシグ for BOOTH</h1><p>使い方ガイド　｜　PC版 v0.3.5 ・ スマホ試用版 v0.1.2</p></div></header>
+<p>BOOTHで見つけたい作品を、自分の好みに合わせて見やすくする非公式のツールです。まずは基本機能だけで使ってみてください。APIキーは必要ありません。</p>
+<nav aria-label="目次"><ul><li><a href="#install">導入</a></li><li><a href="#basic">基本操作</a></li><li><a href="#profile">目的別設定</a></li><li><a href="#votes">好みをAIで調整</a></li><li><a href="#ai">任意のAI連携</a></li><li><a href="#purchase">購入前の確認</a></li><li><a href="#mobile">スマホ版</a></li><li><a href="#trouble">困ったとき</a></li></ul></nav>
+<section id="install"><p class="chapter">01　START</p><h2>PCに導入する</h2>
+<h3>BOOTHのZIPから入れる場合</h3>
+<ol><li>配布ZIPをダウンロードし、保存したい場所に解凍します。解凍したフォルダー直下に <code>manifest.json</code> があることを確認します。</li><li>PCのChromeで <code>chrome://extensions/</code> を開きます。</li><li>右上の「デベロッパーモード」をONにします。</li><li>「パッケージ化されていない拡張機能を読み込む」を押し、解凍したフォルダーを選択します。</li><li>Chromeの拡張機能メニューからミルシグをピン留めすると、設定や使い方を開きやすくなります。</li></ol>
+<h3>Chromeウェブストアから入れる場合</h3><p>ストア版が公開されたら、ストアの商品ページの「Chromeに追加」から導入できます。ZIP版とストア版を重複して有効にしないでください。</p>
+<div class="callout"><b>さっそく使う：</b> <a href="https://booth.pm/ja/search/VRChat?sort=new" target="_blank" rel="noopener">BOOTHのVRChat新着一覧</a>を開きます。基本の一覧整理は設定なしで始まります。</div>
+<p class="small">インストールしたフォルダーは消さないでください。ストア外のZIP版は更新時も同じフォルダーを利用します。本ガイドはPC版Chrome向けです。</p></section>
+
+<section id="basic"><p class="chapter">02　BROWSE</p><h2>一覧を整理する・元に戻す</h2>
+<div class="compare"><figure><h3>整理前</h3><img src="manual-assets/before.png" width="1280" height="800" alt="ミルシグをOFFにした作例の商品一覧"><figcaption>同じショップのシリーズ商品などが並ぶ例。</figcaption></figure><figure><h3>整理後</h3><img src="manual-assets/after.png" width="1280" height="800" alt="一覧整理をONにした作例"><figcaption>非表示を除いた一覧。画像は架空商品の作例です。</figcaption></figure></div>
+<ol><li><b>ON／OFF：</b> 一覧上部の「ミルシグ for BOOTH」で切り替えます。OFFにすると、ミルシグが隠した商品が戻ります。</li><li><b>非表示の強さ：</b>「控えめ」は要確認の商品も見せる、「標準」は要確認も隠す、「強め」は同じショップの商品が多数並ぶときにさらに絞ります。</li><li><b>手動で隠す：</b> 各カードの「隠す」はその商品だけ、「このショップを隠す」はショップ単位で記憶されます。</li><li><b>戻す：</b> 下部の「非表示の商品」を開くと理由と「戻す」が表示されます。ショップ全体を解除するときは設定の「ブロック中のショップ」を利用します。</li></ol>
+<div class="callout">表示されたもの・非表示になったものは、品質やAI生成の有無を保証する判定ではありません。好みに合わなければ、強さや目的を変えてください。</div>
+</section>
+
+<section id="profile"><p class="chapter">03　PERSONAL FILTERS</p><h2>閲覧目的を切り替える</h2>
+<figure class="settings"><img src="manual-assets/settings-basic.png" width="950" height="1000" alt="基本設定のプロファイル管理とルール、折り畳み説明"><figcaption>設定画面「基本」。説明が必要な機能はすぐ下の折り畳みを開いてください（検証用画面）。</figcaption></figure>
+<ul><li>一覧上部の「閲覧目的」からサンプルや保存済みプロファイルを選択。「普段用」に戻すと普段の設定が使われます。</li><li>設定の「基本」→「プロファイルを管理」でJSONの取り込み・書き出しができます。別端末にも手動で渡せます。</li><li>「AIへの依頼文」で、衣装だけ見たい、ワールド制作の素材を探したいなど、普段使うAIに目的を相談できます。</li></ul>
+<p class="small">同名プロファイルは更新されます。名前を変えて保存すれば使い分けできます。個別のブロック、投票、APIキーはプロファイルに含めません。</p></section>
+
+<section id="votes"><p class="chapter">04　TUNE YOUR PREFERENCES</p><h2>「あり／なし」の記録をルール作りに使う</h2>
+<figure class="settings"><img src="manual-assets/settings-votes.png" width="950" height="1000" alt="投票データ画面。JSON書き出しとAIへの調整依頼文をコピー"><figcaption>投票データ画面。表示例では投票が0件です。</figcaption></figure>
+<ol><li>気になる商品の「あり」または「なし」を押します。迷う商品は何も押さなくて構いません。もう一度同じボタンを押せば取り消せます。</li><li>「投票の保存・管理」→「好みの投票JSONを書き出す」。</li><li>「AIへの調整依頼文をコピー」を押し、投票JSONと一緒に普段利用しているAIへ手動で渡します。</li><li>AIが作ったプロファイルJSONを「基本」→「プロファイルを管理」へ貼り付け、内容を確認して「取り込み・切替」。一覧で効果を確かめます。</li></ol>
+<p class="small">投票だけでは表示内容は変わりません。投票は閲覧の好みであり、商品の品質評価ではありません。ミルシグがAIへ自動送信することはありません。</p></section>
+
+<section id="ai"><p class="chapter">05　OPTIONAL MODEL</p><h2>判定モデルを使う（任意）</h2>
+<figure class="settings"><img src="manual-assets/settings-ai.png" width="950" height="1000" alt="AI連携画面の判定方式とSystem One、Jev、Laya、会話型API"><figcaption>AI連携の設定。モデル接続情報はユーザー自身で設定します。</figcaption></figure>
+<ol><li>設定の「AI連携（任意）」を開き、まずは「ルール優先＋補助モデル」を選択します。不要なら「ルールのみ」で使えます。</li><li>オンライン判定のJev（推奨）または用意したローカルLaya（実験的）、対応する会話型APIを選びます。</li><li>接続先・モデル名・APIキーを提供元の案内に従って設定し、接続テストを実行。必要な接続許可を出し「保存する」を押します。</li></ol>
+<p class="small">AI連携を使う場合は商品一覧の情報が設定先に送られます。投票JSONは送りません。モデルやサーバーは同梱されず、サービス利用料は提供元の条件に従います。</p></section>
+
+<section id="purchase"><p class="chapter">06　BEFORE BUYING</p><h2>購入前に、説明文をAIと確認する</h2>
+<p>商品詳細ページの「購入前AIチェック」は、商品説明の確認を普段使うAIに依頼するための補助機能です。</p>
+<ol><li>商品詳細ページで「購入前AIチェック」を見つけます。</li><li>「確認プロンプトをコピー」を押します。</li><li>ChromeのGemini、EdgeのCopilot、または普段使うAIを開いて貼り付けます。AIから商品ページが読めない場合は、商品説明を手動で共有してください。</li><li>確認結果を読み、実機動作・対応環境・サポートなど不明点は購入前に確かめます。</li></ol>
+<div class="callout">商品説明に検証の記載がないだけでは動作不良とは限りません。AIの回答は参考情報です。ミルシグは商品説明を自動で外部AIに送りません。</div>
+</section>
+
+<section id="mobile"><p class="chapter">07　MOBILE</p><h2>スマートフォンで使う（試用版）</h2>
+<p>PC版Chrome拡張とは別のユーザースクリプトです。端末内のルールによる一覧整理、商品・ショップの非表示、目的別プロファイルに対応します。AI連携・投票・自動同期はありません。</p>
+<h3>iPhone / iPad</h3><ol><li>App Storeから <a href="https://apps.apple.com/jp/app/userscripts/id1463298887" target="_blank" rel="noopener">Userscripts</a> を導入し、アプリを一度開いて保存フォルダーを指定します。</li><li>Safariの機能拡張でUserscriptsを有効にします。BOOTHでの実行許可が必要です。</li><li><a href="https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js" target="_blank" rel="noopener">モバイル試用版のスクリプト</a>をSafariで開き、Userscriptsのメニューから追加します。ファイルを指定フォルダーへ置く方法もあります。</li><li><a href="https://booth.pm/ja/search/VRChat?sort=new" target="_blank" rel="noopener">VRChat新着一覧</a>を開き、上部のミルシグON／OFFを確認します。</li></ol>
+<h3>Android</h3><p>Firefox＋<a href="https://addons.mozilla.org/ja/android/addon/violentmonkey/" target="_blank" rel="noopener">Violentmonkey</a>で、配布スクリプトを開いて追加する方式です。通常のスマホChromeにPC用ZIPを読み込む方式ではありません。</p>
+<h3>使い方・更新</h3><p>上部でON／OFF、強さと閲覧目的を選び、商品ごとの「隠す」「店ごと隠す」を使います。「非表示一覧」から戻せます。更新時は同じ配布リンクから再インストールします。PCとの設定はJSONで手動移行してください。</p><p class="small">iPhoneで0.1.1の導入・更新後の設定引継ぎを確認済み。現在の0.1.2の実機確認、Android実機は未確認です。複数タブで同時に設定を変更する操作は避けてください。</p></section>
+
+<section id="trouble"><p class="chapter">08　SUPPORT</p><h2>困ったとき</h2>
+<h3>ミルシグが表示されない</h3><p>拡張機能が有効か、BOOTHの日本語一覧・検索ページを開いているか確認し、ページを再読み込みしてください。</p>
+<h3>見たい商品が隠れた</h3><p>非表示一覧から「戻す」を選ぶか、強さを「控えめ」に変更します。フィルター全体をOFFにして確認することもできます。</p>
+<h3>設定や投票をバックアップしたい</h3><p>設定のJSON書き出しを利用してください。投票JSON、プロファイルJSON、非表示ショップ一覧は別々のデータです。拡張機能を削除する前は必要なJSONを保存してください。</p>
+<h3>判定モデルの接続テストが失敗する</h3><p>接続先、モデル名、APIキー、ローカルサーバーの起動状況、ホストの許可を確認してください。設定を「ルールのみ」にすれば基本機能は使えます。</p>
+<h3>問い合わせ</h3><p><a href="https://github.com/ok69/mirusig-booth-assist/issues" target="_blank" rel="noopener">GitHubのIssues</a>へ、不具合の内容・環境・再現手順をお知らせください。APIキーや個人情報は貼らないでください。</p>
+<p><a href="https://github.com/ok69/mirusig-booth-assist/blob/dac336905245c9ba0d49361245edb8ef97d5006d/docs/PRIVACY.md" target="_blank" rel="noopener">プライバシーポリシー</a>　｜　<a href="https://github.com/ok69/mirusig-booth-assist" target="_blank" rel="noopener">配布用リポジトリ</a></p></section>
+<footer>ミルシグ for BOOTH はBOOTH・pixivの公式サービスではありません。<br>アイコン・宣材画像に使用したアバター：<a href="https://booth.pm/ja/items/5405062" target="_blank" rel="noopener">ヘルベチカ（KUYUYU／電脳屋）</a>。モデル・素材データは同梱していません。</footer>
+</main>
+</body>
+</html>

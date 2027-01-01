@@ -21,6 +21,14 @@ const select=(name,value)=>{document.querySelector('input[name="'+name+'"][value
 check('legacy display name is explicitly inactive and stable hostname shown',el('blockedShops').textContent.includes('旧表示名・未適用')&&el('blockedShops').textContent.includes('b.booth.pm'),el('blockedShops').textContent);
 check('legacy personal generation falls back to rules',selected('mode')==='heuristic',selected('mode'));
 check('initial view is ordinary filter settings',!!el('viewBasic')&&!el('viewBasic').hidden&&el('viewVotes')?.hidden&&el('viewAdvanced')?.hidden,!!el('viewBasic'));
+check('manual is accessible from settings',document.querySelector('a[href="manual.html"]')?.textContent.includes('使い方'),true);
+const helpProfiles=el('help-profiles'),helpRules=el('help-rules'),beforeHelpWrites=syncWrites;
+check('help is closed by default',!!helpProfiles&&!helpProfiles.open&&!!helpRules&&!helpRules.open,true);
+helpProfiles.querySelector('summary').click();helpRules.querySelector('summary').click();
+check('native help can open independently without saves',helpProfiles.open&&helpRules.open&&syncWrites===beforeHelpWrites,true);
+helpProfiles.querySelector('summary').click();helpRules.querySelector('summary').click();
+check('help can be closed without changing settings',!helpProfiles.open&&!helpRules.open&&syncWrites===beforeHelpWrites,true);
+
 el('navVotes')?.click();check('votes view offers JSON without any training or token setting',!!el('viewVotes')&&!el('viewVotes').hidden&&el('viewAdvanced')?.hidden&&el('generalSave')?.hidden&&el('viewVotes').contains(el('exportPreferences'))&&!el('preferenceToken'),!!el('viewVotes'));
 el('navAdvanced')?.click();check('advanced view separates backend settings from vote data',!!el('viewAdvanced')&&!el('viewAdvanced').hidden&&el('viewVotes')?.hidden&&!el('generalSave')?.hidden,!!el('viewAdvanced'));
 check('System One separates Jev recommended and experimental Laya from chat',el('systemOneBackendGroup')?.querySelector('[value=jev]')&&el('systemOneBackendGroup')?.querySelector('[value=laya]')&&!el('systemOneBackendGroup')?.querySelector('[value=chat]')&&el('chatBackendGroup')?.querySelector('[value=chat]')&&el('systemOneBackendGroup').textContent.includes('推奨'),el('systemOneBackendGroup')?.textContent);

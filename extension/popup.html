@@ -13,6 +13,9 @@
   button.primary { background: #2563eb; border-color: #2563eb; }
   .note { color: #a1a1aa; font-size: 11px; margin-top: 10px; line-height: 1.6; }
   .warn { color: #fca5a5; }
+  .manual-link { display:block; margin-top:6px; padding:9px; text-align:center; border:1px solid #52525b; border-radius:8px; color:#fafafa; text-decoration:none; }
+  .manual-link:hover { background:#3f3f46; }
+  .manual-link:focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -21,6 +24,7 @@
   <button class="primary" id="rejudge">モデルで再判定する</button>
   <button id="toggle">一覧整理 ON/OFF</button>
   <button id="options">設定を開く</button>
+  <a class="manual-link" href="manual.html" target="_blank" rel="noopener">使い方を見る</a>
   <div class="note" id="note"></div>
   <div class="note">アイコン：ヘルベチカ（KUYUYU/電脳屋）</div>
   <script src="popup.js"></script>

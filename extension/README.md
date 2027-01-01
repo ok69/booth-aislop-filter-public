@@ -1,5 +1,9 @@
 # ミルシグ for BOOTHの使い方
 
+拡張機能のアイコンと設定画面の「使い方を見る」から、同梱の画像付きガイドを開けます。各設定の下にある折り畳み説明もご利用ください。
+
+[画像付き使い方ガイド（PDF）](../docs/MiruSig-Manual-v0.3.5.pdf)
+
 ## 利用する
 Chromeウェブストアから導入後、BOOTHの日本語の商品一覧、キーワード検索やタグ検索を開くと、一覧の表示が整理されます（`/ja/browse/*`、`/ja/search/*`、`/ja/items`）。公開前の候補版を試す開発者は、Chromeの拡張機能管理画面でデベロッパーモードを有効にし、`extension` フォルダーを読み込んでください。
 
@@ -39,3 +43,7 @@ Chromeウェブストアから導入後、BOOTHの日本語の商品一覧、キ
 ## アイコンクレジット
 
 アバター：ヘルベチカ（KUYUYU/電脳屋） [配布元](https://booth.pm/ja/items/5405062)。アイコンは提供された撮影画像をリサイズしたものです。モデル・素材データは同梱していません。
+
+## スマートフォンで試す
+
+PC版とは別のユーザースクリプトです。 [モバイル試用版のスクリプト](https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js) をUserscripts（iPhone Safari）または対応するアドオン（Android Firefox）で導入します。詳細は使い方ガイドのスマホ版を参照してください。
