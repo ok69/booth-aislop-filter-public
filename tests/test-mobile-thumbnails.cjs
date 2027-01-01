@@ -40,6 +40,6 @@ assert.equal(await p.locator('#mirusig-mobile-hidden img[src*="evil.invalid"],#m
 assert.equal(unexpected,0);console.log('PASS original product CDN URL, missing/wrong-host/wrong-item images do not fetch');
 assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));console.log('PASS 320px hidden list fits screen');
 await p.locator('#mirusig-mobile-hidden button[data-restore="101"]').click();await count(8);assert.equal(await p.locator('#mirusig-mobile-hidden img[src*="/i/101/"]').count(),0);assert.equal(await p.locator('li[data-product-id="101"]').evaluate(e=>e.classList.contains('mirusig-mobile-hidden')),false);console.log('PASS thumbnail removal and original card restoration');
-assert.equal(meta(newScript,'version'),'0.1.2');assert.match(meta(newScript,'updateURL'),/\/mobile-trial\/mobile\/mirusig-mobile\.user\.js$/);assert.equal(meta(newScript,'updateURL'),meta(newScript,'downloadURL'));console.log('PASS versioned stable update metadata');
+assert.equal(meta(newScript,'version'),'0.1.3');assert.match(meta(newScript,'updateURL'),/\/mobile-trial\/mobile\/mirusig-mobile\.user\.js$/);assert.equal(meta(newScript,'updateURL'),meta(newScript,'downloadURL'));console.log('PASS versioned stable update metadata');
 }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
