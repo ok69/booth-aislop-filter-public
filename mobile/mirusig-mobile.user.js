@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name ミルシグ for BOOTH (モバイル試用版)
 // @namespace https://github.com/ok69/mirusig-booth-assist
-// @version 0.1.0
+// @version 0.1.1
+// @updateURL https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js
+// @downloadURL https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js
 // @description BOOTHの商品一覧を見やすくする端末内のルールフィルター
 // @match https://booth.pm/ja/items*
 // @match https://booth.pm/ja/search/*
@@ -387,6 +389,7 @@
   if(document.getElementById("mirusig-mobile-toolbar"))return;
   const key="mirusig-mobile-v1", sel="li.item-card[data-product-id]", lev={mild:[8,"badge"],standard:[8,"hide"],strong:[6,"hide"]};
   const css=".mirusig-mobile-hidden{display:none!important} #mirusig-mobile-toolbar,#mirusig-mobile-hidden{box-sizing:border-box;margin:8px 0;padding:10px;border:1px solid #aaa;border-radius:8px;background:#fff;color:#222;overflow-wrap:anywhere;font:14px/1.5 system-ui,sans-serif;max-width:100%} #mirusig-mobile-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap} #mirusig-mobile-toolbar button,#mirusig-mobile-toolbar select,#mirusig-mobile-hidden button,.mirusig-mobile-actions button{box-sizing:border-box;cursor:pointer;min-height:44px;min-width:44px;padding:5px 8px;border:1px solid #888;border-radius:6px;background:white;color:#222;font:inherit;max-width:100%} #mirusig-mobile-hidden summary{cursor:pointer;min-height:44px;display:flex;align-items:center} .mirusig-mobile-actions{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0;max-width:100%;font:12px system-ui,sans-serif} .mirusig-mobile-actions button{flex:1 1 auto} .mirusig-mobile-actions[hidden]{display:none!important} #mirusig-mobile-hidden ul{padding:0;list-style:none} #mirusig-mobile-hidden li{padding:8px 0;border-top:1px solid #ddd} #mirusig-mobile-hidden small{display:block;color:#555} #mirusig-mobile-toggle[aria-pressed=true]{background:#126b63;color:white}";
+  const thumbnailCSS=" #mirusig-mobile-hidden .mirusig-mobile-hidden-row{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;padding:10px 0} #mirusig-mobile-hidden .mirusig-mobile-has-thumb{grid-template-columns:80px minmax(0,1fr)} #mirusig-mobile-hidden .mirusig-mobile-thumb{box-sizing:border-box;width:80px;height:80px;object-fit:contain;border-radius:5px;background:#f1f3f4;display:block} #mirusig-mobile-hidden .mirusig-mobile-hidden-desc{min-width:0;overflow-wrap:anywhere} #mirusig-mobile-hidden .mirusig-mobile-hidden-desc button{margin-top:4px}";
   function clean(v){
     const s={enabled:true,level:"standard",overrides:Object.create(null),blocked:Object.create(null)};
     if(!v||typeof v!=="object")return s;
@@ -396,10 +399,10 @@
     return s;
   }
   let state;
-  try {state=clean(await GM.getValue(key,null));await GM.addStyle(css);}
+  try {state=clean(await GM.getValue(key,null));await GM.addStyle(css+thumbnailCSS);}
   catch(e){console.warn("MiruSig mobile: storage or style unavailable",e);return;}
   const occ=P.createOccupancy(60);
-  let list=null,scheduled=false,queue=Promise.resolve(),observer=null;
+  let list=null,scheduled=false,queue=Promise.resolve(),observer=null,lastHidden=new Map();
   const node=(tag,txt)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e;};
   const button=(txt,fn)=>{const e=node("button",txt);e.type="button";e.addEventListener("click",ev=>{ev.preventDefault();ev.stopPropagation();fn();});return e;};
   const toolbar=node("section");toolbar.id="mirusig-mobile-toolbar";toolbar.setAttribute("aria-label","ミルシグ");
@@ -411,12 +414,25 @@
   const details=node("details");details.id="mirusig-mobile-hidden";const summary=node("summary"),body=node("div");details.append(summary,body);
   const jump=button("非表示一覧",()=>{details.open=true;details.scrollIntoView({block:"start"});});
   toolbar.append(toggle,level,status,jump);
+  details.addEventListener("toggle",renderHidden);
   function commit(change){
     queue=queue.then(async()=>{const next=clean(await GM.getValue(key,null));change(next);await GM.setValue(key,next);state=next;render();}).catch(()=>{status.textContent="設定の保存に失敗しました";});
   }
   function extract(el){
     const get=s=>(el.querySelector(s)?.textContent||"").trim();
     return {el,id:el.dataset.productId,title:get(".item-card__title-anchor--multiline").replace(/\s+/g," "),shop:get(".item-card__shop-name"),shopKey:P.shopKey(el.querySelector(".item-card__shop-name-anchor")?.getAttribute("href"),el.dataset.productBrand),price:get(".price"),category:get(".item-card__category-anchor")};
+  }
+  // Use the public thumbnail already carried by the BOOTH card, not a new item-page lookup.
+  function thumbnailURL(x){
+    const a=x.el.querySelector(".item-card__thumbnail-image");
+    const img=x.el.querySelector(".item-card__thumbnail img");
+    const raw=a?.getAttribute("data-original")||img?.currentSrc||img?.getAttribute("data-src")||img?.getAttribute("src");
+    if(!raw)return null;
+    try{
+      const u=new URL(raw);
+      if(u.protocol!=="https:"||u.hostname!=="booth.pximg.net"||u.port||u.username||u.password||!u.pathname.split("/").some((v,i,p)=>v==="i"&&p[i+1]===x.id))return null;
+      return u.href;
+    }catch(_){return null;}
   }
   function restore(x){commit(s=>{s.overrides[x.id]={kind:"manual-show",shopKey:x.shopKey};});}
   function hide(x){commit(s=>{s.overrides[x.id]={kind:"manual-hide",shopKey:x.shopKey};});}
@@ -441,8 +457,28 @@
     }
     toggle.textContent="ミルシグ "+(state.enabled?"ON":"OFF");toggle.setAttribute("aria-pressed",String(state.enabled));level.value=state.level;status.textContent=total+" / "+all.length+"件非表示";summary.textContent="非表示の商品 "+hidden.size+"件";
     jump.disabled=!state.enabled;details.hidden=!state.enabled;
-    body.replaceChildren();const ul=node("ul");
-    for(const {x,r} of hidden.values()){const li=node("li");li.append(node("div",x.title||"商品 "+x.id),node("small",x.shop+"："+r.reasons.join(" / ")));const b=button("戻す",()=>restore(x));b.dataset.restore=x.id;li.append(b);ul.append(li);}
+    lastHidden=hidden;renderHidden();
+  }
+  function renderHidden(){
+    body.replaceChildren();
+    if(!details.open||!state.enabled)return;
+    const back=button("一覧へ戻る",()=>toolbar.scrollIntoView({block:"start"}));
+    body.append(back);
+    const ul=node("ul");
+    for(const {x,r} of lastHidden.values()){
+      const li=node("li");li.className="mirusig-mobile-hidden-row";
+      const src=thumbnailURL(x);
+      if(src){
+        const img=node("img");img.className="mirusig-mobile-thumb";img.alt="";img.width=80;img.height=80;img.loading="lazy";img.setAttribute("fetchpriority","low");img.decoding="async";
+        li.classList.add("mirusig-mobile-has-thumb");
+        img.addEventListener("error",()=>{img.remove();li.classList.remove("mirusig-mobile-has-thumb");},{once:true});
+        img.src=src;li.append(img);
+      }
+      const desc=node("div");desc.className="mirusig-mobile-hidden-desc";
+      desc.append(node("div",x.title||"商品 "+x.id),node("small",x.shop+"："+r.reasons.join(" / ")));
+      const b=button("戻す",()=>restore(x));b.dataset.restore=x.id;b.setAttribute("aria-label",(x.title||"商品 "+x.id)+"を戻す");desc.append(b);
+      li.append(desc);ul.append(li);
+    }
     body.append(ul);
     if(Object.keys(state.blocked).length){body.append(node("h3","非表示のショップ"));for(const [k,name] of Object.entries(state.blocked)){const row=node("div",name+" ");const b=button("解除",()=>commit(s=>{delete s.blocked[k];}));b.dataset.shopUnblock=k;row.append(b);body.append(row);}}
   }

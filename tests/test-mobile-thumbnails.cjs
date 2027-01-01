@@ -1,0 +1,45 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),cp=require('node:child_process');
+const root=path.join(__dirname,'..'),current=path.join(root,'mobile','mirusig-mobile.user.js');
+const previous=cp.execFileSync('git',['show','d0a52015d71d7e3143514e591260fadfa2330392:mobile/mirusig-mobile.user.js'],{cwd:root,encoding:'utf8'});
+const meta=(s,key)=>s.match(new RegExp('^// @'+key+' (.+)$','m'))?.[1];
+const newScript=fs.readFileSync(current,'utf8');
+(async()=>{
+const b=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE||undefined,headless:true});
+try{
+const c=await b.newContext({viewport:{width:320,height:640},isMobile:true,hasTouch:true});
+const settings={},fileFor=s=>meta(s,'name')+'.user.js';
+let imageRequests=0,unexpected=0;
+await c.exposeBinding('readSetting',(_,file,k,v)=>structuredClone(settings[file+'---'+k]??v));
+await c.exposeBinding('writeSetting',(_,file,k,v)=>{settings[file+'---'+k]=structuredClone(v);});
+await c.addInitScript(()=>{window.GM={getValue:async(k,v)=>readSetting(window.activeFile,k,v),setValue:async(k,v)=>writeSetting(window.activeFile,k,v),addStyle:async(css)=>{const s=document.createElement('style');s.textContent=css;document.head.append(s)}}});
+const url=id=>'https://booth.pximg.net/c/300x300_a2_g5/fixture/i/'+id+'/image.jpg';
+const card=(id,shop,src,title)=>'<li class="item-card" data-product-id="'+id+'" data-product-brand="'+shop+'"><div class="item-card__thumbnail"><a class="item-card__thumbnail-image" '+(src?'data-original="'+src+'"':'')+'></a></div><a class="item-card__title-anchor--multiline">'+title+'</a><a class="item-card__shop-name-anchor" href="https://'+shop+'.booth.pm/"><span class="item-card__shop-name">'+shop+'</span></a><span class="price">500</span><button class="native">スキ！</button></li>';
+let cards='';
+for(let i=101;i<=108;i++)cards+=card(i,'batch',i===102?null:i===103?'https://evil.invalid/image.jpg':i===104?url(999):url(i),'独立商品 '+String.fromCharCode(i));
+cards+=card(109,'other',url(109),'別商品')+card(110,'last',url(110),'その他');
+await c.route('**/*',r=>{const u=new URL(r.request().url());if(u.hostname==='booth.pm')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0}.market-items ul{padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.item-card{min-width:0;list-style:none}</style><div class="market-items"><ul>'+cards+'</ul></div>'});if(u.hostname==='booth.pximg.net'){imageRequests++;return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#ca9"/></svg>'});}unexpected++;return r.abort()});
+const p=await c.newPage();
+const inject=async s=>{await p.evaluate(file=>window.activeFile=file,fileFor(s));await p.addScriptTag({content:s});await p.locator('#mirusig-mobile-toolbar').waitFor();};
+const count=async n=>p.waitForFunction(n=>document.querySelectorAll('li.item-card.mirusig-mobile-hidden').length===n,n);
+await p.goto('https://booth.pm/ja/search/VRChat?sort=new');await inject(previous);await count(8);
+await p.locator('#mirusig-mobile-toolbar select').selectOption('strong');await p.waitForFunction(()=>document.querySelector('#mirusig-mobile-toolbar select').value==='strong');
+await p.locator('li[data-product-id="109"] button[data-hide]').click();await count(9);
+await p.locator('#mirusig-mobile-toggle').click();await count(0);
+assert.equal(fileFor(previous),fileFor(newScript),'Userscripts filename changed');assert.equal(meta(previous,'namespace'),meta(newScript,'namespace'));
+await p.reload();await inject(newScript);await count(0);
+assert.equal(await p.locator('#mirusig-mobile-toolbar select').inputValue(),'strong');
+assert.match(await p.locator('#mirusig-mobile-toggle').innerText(),/OFF/);
+await p.locator('#mirusig-mobile-toggle').click();await count(9);console.log('PASS same script identity preserves OFF, strength and individual hide on update');
+await p.addScriptTag({content:newScript});await p.waitForTimeout(100);assert.equal(await p.locator('#mirusig-mobile-toolbar').count(),1);console.log('PASS one toolbar after duplicate injection');
+assert.equal(await p.locator('#mirusig-mobile-hidden img').count(),0);assert.equal(imageRequests,0);console.log('PASS closed hidden list neither renders nor fetches secondary thumbnails');
+await p.locator('#mirusig-mobile-toolbar button').filter({hasText:'非表示一覧'}).click();
+const imgs=p.locator('#mirusig-mobile-hidden img');await imgs.first().waitFor();assert.equal(await imgs.count(),6);
+assert.equal(await imgs.first().getAttribute('src'),url(101));assert.equal(await imgs.first().getAttribute('loading'),'lazy');assert.equal(await imgs.first().getAttribute('fetchpriority'),'low');
+assert.equal(await p.locator('#mirusig-mobile-hidden img[src*="evil.invalid"],#mirusig-mobile-hidden img[src*="/i/999/"]').count(),0);
+assert.equal(unexpected,0);console.log('PASS original product CDN URL, missing/wrong-host/wrong-item images do not fetch');
+assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));console.log('PASS 320px hidden list fits screen');
+await p.locator('#mirusig-mobile-hidden button[data-restore="101"]').click();await count(8);assert.equal(await p.locator('#mirusig-mobile-hidden img[src*="/i/101/"]').count(),0);assert.equal(await p.locator('li[data-product-id="101"]').evaluate(e=>e.classList.contains('mirusig-mobile-hidden')),false);console.log('PASS thumbnail removal and original card restoration');
+assert.equal(meta(newScript,'version'),'0.1.1');assert.match(meta(newScript,'updateURL'),/\/mobile-trial\/mobile\/mirusig-mobile\.user\.js$/);assert.equal(meta(newScript,'updateURL'),meta(newScript,'downloadURL'));console.log('PASS versioned stable update metadata');
+}finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
