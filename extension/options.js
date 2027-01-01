@@ -30,6 +30,26 @@
   showView(new URLSearchParams(location.search).get("view")==="votes"?"Votes":"Basic");
   function updateBackendPanels(){var k=radioVal("backend");["Jev","Laya","Chat"].forEach(function(v){document.getElementById("backend"+v).hidden=v.toLowerCase()!==k;});}
   document.querySelectorAll('input[name="backend"]').forEach(function(el){el.addEventListener("change",updateBackendPanels);});
+  var savedOrigins={},preserveKeys={};
+  function originFor(kind){
+    return BoothEndpointAccess.origin(document.getElementById(kind+"BaseUrl").value.trim());
+  }
+  function requireReentry(kind){
+    var field=document.getElementById(kind+"ApiKey");
+    field.value="";
+    field.placeholder="接続先を確認してキーを再入力";
+    preserveKeys[kind]=true;
+    document.getElementById("credentialStatus").textContent="接続先が変わったか、旧キーの接続先が未確認です。使用するキーを再入力して保存してください。";
+  }
+  ["jev","llm"].forEach(function(kind){
+    document.getElementById(kind+"BaseUrl").addEventListener("input",function(){
+      if(savedOrigins[kind]!==originFor(kind) && document.getElementById(kind+"ApiKey").value)requireReentry(kind);
+    });
+    document.getElementById(kind+"ApiKey").addEventListener("input",function(){
+      savedOrigins[kind]=originFor(kind);
+      preserveKeys[kind]=false;
+    });
+  });
   function loadCredentials(){
     chrome.runtime.sendMessage({type:"credentialEditor"},function(r){
       credentialReady=true;credentialError=!r||!r.ok;legacyPreferenceToken=r&&r.credentials?r.credentials.preferenceToken||"":"";
@@ -37,6 +57,11 @@
       var note=document.getElementById("credentialStatus");
       note.textContent=credentialError?"保存済み認証情報を読み出せません。ルールだけの判定は使えます。キーを再設定する場合はリセットしてください。":"認証情報はこのブラウザー内で暗号化保存されます。次回起動時の再入力は不要です。";
       document.getElementById("credentialReset").hidden=!credentialError;
+      ["jev","llm"].forEach(function(kind){
+        savedOrigins[kind]=r&&r.credentials&&r.credentials[kind+"Origin"];
+        preserveKeys[kind]=false;
+        if(document.getElementById(kind+"ApiKey").value && (!savedOrigins[kind] || savedOrigins[kind]!==originFor(kind)))requireReentry(kind);
+      });
     });
   }
   document.getElementById("credentialReset").addEventListener("click",function(){
@@ -79,9 +104,9 @@
         document.getElementById("borderlineBehavior").value = s.borderlineBehavior || "badge";
         document.getElementById("hideStyle").value = s.hideStyle || "bottom";
         document.getElementById("panelVerbosity").value = s.panelVerbosity || "full";
+        loadCredentials();
       }
     );
-    loadCredentials();
   }
 
   document.getElementById("autoHideConfidence").addEventListener("input", function (ev) {
@@ -121,7 +146,14 @@
         hideStyle: document.getElementById("hideStyle").value,
         panelVerbosity: document.getElementById("panelVerbosity").value,
       };
-    var secretValues={preferenceToken:legacyPreferenceToken};credentialNames.forEach(function(k){secretValues[k]=document.getElementById(k).value.trim();});
+    var secretValues={preferenceToken:legacyPreferenceToken};["jev","llm"].forEach(function(kind){
+      var key=kind+"ApiKey",value=document.getElementById(key).value.trim();
+      if(value && savedOrigins[kind] && savedOrigins[kind]!==originFor(kind))requireReentry(kind);
+      if(!preserveKeys[kind]){
+        secretValues[key]=value;
+        secretValues[kind+"Origin"]=savedOrigins[kind]||originFor(kind);
+      }
+    });
     function persist(){
       function settingsWrite(){chrome.storage.sync.set(config,function(){
         if(chrome.runtime.lastError){showStatus(statusEl,"設定を保存できませんでした。",false);return;}
@@ -136,6 +168,7 @@
     var mode=radioVal("mode"),backend=radioVal("backend");
     if(mode==="heuristic"){persist();return;}
     var kind=backend==="chat"?"llm":backend;
+    if(preserveKeys[kind]){showStatus(statusEl,"接続先を確認し、APIキーを再入力してください。",false);return;}
     var base=document.getElementById(kind+"BaseUrl").value.trim();
     var model=document.getElementById(kind+"Model").value.trim();
     var key=kind==="laya"?"local":document.getElementById(kind+"ApiKey").value.trim();
@@ -165,7 +198,7 @@
     if(!allowed){showStatus(statusTarget,"接続先が許可されていません。",false);return;}
     showStatus(statusTarget, "接続テスト中…（1件だけ試しに判定します）", true);
     chrome.runtime.sendMessage(
-      { type: "testSystemOne", baseUrl: baseUrl, apiKey: apiKey, model: model },
+      { type: "testSystemOne", baseUrl: baseUrl, apiKey: apiKey, keyOrigin:savedOrigins[kind], model: model },
       function (resp) {
         if (!resp) {
           showStatus(statusTarget, "応答がありませんでした。", false);
@@ -205,7 +238,7 @@
     if(!allowed){showStatus(statusTarget,"接続先が許可されていません。",false);return;}
     showStatus(statusTarget, "接続テスト中…", true);
     chrome.runtime.sendMessage(
-      { type: "testChat", baseUrl: baseUrl, apiKey: apiKey },
+      { type: "testChat", baseUrl: baseUrl, apiKey: apiKey, keyOrigin:savedOrigins.llm },
       function (resp) {
         if (!resp) {
           showStatus(statusTarget, "応答がありませんでした。", false);
@@ -214,7 +247,7 @@
         if (resp.ok) {
           showStatus(
             statusTarget,
-            "接続OK。利用可能モデル（先頭20件）: " + (resp.models.length ? resp.models.join(", ") : "（一覧が空でした）"),
+            "モデル一覧を取得しました（判定は未確認）。利用可能モデル（先頭20件）: " + (resp.models.length ? resp.models.join(", ") : "（一覧が空でした）"),
             true
           );
         } else {

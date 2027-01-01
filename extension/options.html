@@ -45,7 +45,7 @@
 </style>
 </head>
 <body>
-  <h1>ミルシグ for BOOTH — 設定（v0.3.5）</h1>
+  <h1>ミルシグ for BOOTH — 設定（v0.3.6）</h1>
   <p class="settings-links"><a href="manual.html" target="_blank" rel="noopener">使い方を見る</a> <span aria-hidden="true">・</span> <a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
   <nav class="settings-nav" aria-label="設定の種類">
@@ -136,20 +136,20 @@
   </section>
   <section id="viewAdvanced" hidden>
   <h2>AIを使って判定する（任意）</h2>
-  <p>標準の一覧整理だけなら設定不要です。AI連携を使うと、外部の判定サービスに商品情報を送ります。投票の学習はしません。</p>
+  <p>標準の一覧整理だけなら設定不要です。AI連携を使うと、選んだ接続先に商品情報を送ります。投票の学習はしません。</p>
   <label class="inline"><input type="radio" name="mode" value="heuristic"> ルールのみ（無料・即時・オフライン）</label>
   <label class="inline"><input type="radio" name="mode" value="hybrid"> ルール優先＋補助モデル（要確認のみをモデルに送信・既定）</label>
-  <label class="inline"><input type="radio" name="mode" value="model"> モデル優先・全件判定（表示候補の全件を設定したモデルに送信。ルールによる強制的な非表示はありません）</label>
-  <label class="inline"><input type="radio" name="mode" value="llm"> ルール優先＋未確定の商品はすべてモデルへ</label>
-  <p class="hint">ショップの非表示と、1件ずつ表示に戻した商品は、どのモードでも有効です。既に非表示と決まったショップはモデルへの送信を省きます。</p>
+  <label class="inline"><input type="radio" name="mode" value="model"> モデル優先・全件判定（表示候補すべてを送信。判定中は表示し、判定不能分だけルールで整理）</label>
+  <label class="inline"><input type="radio" name="mode" value="llm"> ルールで非表示が確定しなかった商品をすべて送信（旧互換）</label>
+  <p class="hint">手動で表示・非表示にした商品、ショップのブロック、閲覧目的の除外、同一ショップの件数制限（R6）は全モードで優先し、対象商品は送りません。</p>
 
   <h2>利用する判定モデル</h2>
   <p class="hint" id="modelScope">ここで使うAIは、商品一覧のタイトル・カテゴリなどをもとに一覧を整理します。商品説明全文を詳しく確認したい場合は「購入前AIチェック」の依頼文を使い、普段使っているAIに相談してください。</p>
-  <p class="hint">外部モデルを使う場合は、接続先のHTTPSホストだけをブラウザーに許可します。HTTPはこのPCのlocalhostと127.0.0.1だけです。ルールのみの場合は外部通信しません。</p>
+  <p class="hint">外部モデルを使う場合は、接続先のHTTPSホストだけをブラウザーに許可します。HTTPはこのPCのlocalhostと127.0.0.1だけです。ルールのみでは一覧判定を送りません。接続テストは通信します。OFFで再送を止めますが、送信済みの情報は取り消せません。</p>
   <fieldset id="systemOneBackendGroup">
     <legend>System One（選択式の判定）</legend>
     <label class="inline"><input type="radio" name="backend" value="jev"> Jev（TypeSafe・推奨）</label>
-    <label class="inline"><input type="radio" name="backend" value="laya"> Laya（ローカル・実験的）</label>
+    <label class="inline"><input type="radio" name="backend" value="laya"> Laya（標準はローカル・実験的）</label>
     <p class="hint" id="systemOneScope">商品ごとの選択式質問を送る方式です。JevとLayaは一覧整理用の共通判定基準を使います。確信度が返る場合は確認の目安にできます。</p>
   </fieldset>
   <fieldset id="chatBackendGroup">
@@ -162,7 +162,7 @@
 
   <div class="hint" id="credentialStatus" role="status">認証情報を確認しています。</div>
   <button type="button" id="credentialReset" hidden>認証情報の保存を初期化</button>
-  <p class="hint">モデル通信を有効にすると、表示中の商品のID・タイトル・ショップ・価格・カテゴリ・一覧の中での件数を、設定した接続先に送信します。投票のJSONは送信しません。モデルを使うかどうかは任意です。利用料金とキーの管理はご自身でお願いします。</p>
+  <p class="hint">タイトル・ショップ名・価格・カテゴリに加え、JevとLayaには一覧内の件数、会話型APIには商品IDを送信します。接続先の通信方式・ホスト・ポートを変えたときはキーを再入力してください。投票のJSONは送信しません。モデルを使うかどうかは任意です。利用料金とキーの管理はご自身でお願いします。</p>
   <section id="backendJev">
   <h2>Jev（TypeSafe・推奨）</h2>
   <p class="hint">System Oneのオンラインサービスです。利用にはTypeSafeのAPIキーが必要です。</p>
@@ -181,7 +181,7 @@
 
   </section>
   <section id="backendLaya" hidden>
-  <h2>Laya（ローカル・実験的）</h2>
+  <h2>Laya（標準はローカル・実験的）</h2>
   <div class="warnbox">ローカルモデルとの連携（任意）です。判定の結果はあくまで推定で、モデルは同梱されません。正確性を確認してから利用してください。</div>
   <label for="layaBaseUrl">Base URL</label>
   <input type="text" id="layaBaseUrl" placeholder="http://127.0.0.1:8000/v1">

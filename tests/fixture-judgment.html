@@ -17,8 +17,17 @@ setTimeout(async()=>{
  await new Promise(r=>setTimeout(r,20));
  check('shop-level suppression can restore one product without restoring rest',!hidden(burst[0])&&burst.slice(1).every(hidden),burst.map(hidden));
  document.querySelector('#mirusig-list-panel [data-act=rejudge]').click();await new Promise(r=>setTimeout(r,30));
+ const partial=pending.shift();
+ check('pending count',document.querySelector('#mirusig-list-panel').textContent.includes('判定中 4件'),!!partial);
+ partial?.cb({verdicts:[{id:'1',verdict:'show'},{id:'4',verdict:'show'}],errors:['HTTP 500']});
+ check('only failed rows revert to R1',!hidden(series[0])&&hidden(series[1])&&hidden(series[2]),series.map(hidden));
+ check('failure count visible',document.querySelector('#mirusig-list-panel').textContent.includes('判定不能 2件'),true);
+ document.querySelector('#mirusig-list-panel [data-act=rejudge]').click();await new Promise(r=>setTimeout(r,30));
  const retry=pending.shift();if(retry)retry.cb({verdicts:[],errors:['会話型API HTTP 401']});
  check('authentication failure falls back to rules',series.slice(0,3).every(hidden),series.map(hidden));
+ document.querySelector('#mirusig-list-panel [data-act=rejudge]').click();await new Promise(r=>setTimeout(r,30));
+ const mixed=pending.shift();mixed?.cb({verdicts:[{id:'1',verdict:'show'}],errors:['HTTP 403']});
+ check('403 keeps successful model show and uses rules for failures',!hidden(series[0])&&hidden(series[1])&&hidden(series[2]),series.map(hidden));
  const before=pending.length;card(99,'Fresh item','C');await new Promise(r=>setTimeout(r,650));
  check('authentication failure does not launch repeated requests on new cards',pending.length===before,pending.length);
  document.querySelector('#test-result').textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});

@@ -5,7 +5,15 @@
   "use strict";
   var NAMES=["jevApiKey","llmApiKey","preferenceToken"];
   var DB="booth-filter-credential-key", STORE="keys", SLOT="aes-gcm-v2";
-  function clean(input){var o={};NAMES.forEach(function(k){o[k]=typeof(input||{})[k]==="string"?input[k].slice(0,16384):"";});return o;}
+  function clean(input){var o={};NAMES.forEach(function(k){o[k]=typeof(input||{})[k]==="string"?input[k].slice(0,16384):"";});
+    // Origin bindings live inside the same encrypted record as the keys.
+    // Legacy envelopes have no binding. Never infer one from synced settings.
+    ["jev","llm"].forEach(function(kind){
+      var origin=(input||{})[kind+"Origin"];
+      if(o[kind+"ApiKey"] && typeof origin==="string" && origin)o[kind+"Origin"]=origin;
+    });
+    return o;
+  }
   function any(o){return NAMES.some(function(k){return !!o[k];});}
   function bytes(a,n){return Array.isArray(a)&&(n===undefined||a.length===n)&&a.every(function(x){return Number.isInteger(x)&&x>=0&&x<=255;});}
   function valid(v){return v&&v.version===2&&bytes(v.iv,12)&&bytes(v.ciphertext)&&v.ciphertext.length>=16&&v.ciphertext.length<=70000&&typeof v.id==="string"&&/^[a-f0-9]{32}$/.test(v.id);}

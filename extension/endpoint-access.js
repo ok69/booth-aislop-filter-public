@@ -19,6 +19,6 @@
     try{chrome.permissions[method]({origins:[p]},function(granted){done(!!granted&&!(chrome.runtime&&chrome.runtime.lastError));});}
     catch{done(false);}
   }
-  root.BoothEndpointAccess={pattern:pattern,requestFor:function(base,chrome,done){check(base,chrome,"request",done);},hasFor:function(base,chrome,done){check(base,chrome,"contains",done);}};
+  root.BoothEndpointAccess={origin:function(base){return pattern(base)?new URL(base).origin:"";},pattern:pattern,requestFor:function(base,chrome,done){check(base,chrome,"request",done);},hasFor:function(base,chrome,done){check(base,chrome,"contains",done);}};
   if(typeof module!=="undefined"&&module.exports)module.exports=root.BoothEndpointAccess;
 })(typeof globalThis!=="undefined"?globalThis:this);

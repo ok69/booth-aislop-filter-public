@@ -276,7 +276,8 @@
     return {
       enabled: settings.enabled,
       mode: settings.mode,
-      modelConfigured: modelConfigured&&!modelAuthorizationFailed,
+      modelConfigured: modelConfigured,
+      modelFailed: !!item.failedToken || (modelAuthorizationFailed && !modelPending.has(id)),
       override: userShown.has(id) ? "manual-show" : manualHidden.has(id) ? "manual-hide" : "none",
       shopBlocked: Boolean(item.data.shopKey && blockedShopKeys[item.data.shopKey]),
       shopBlockedReason: "ショップをブロック中：" + item.data.shop,
@@ -534,6 +535,7 @@
     rec.input.forEach(function(d){
       if(modelPending.get(d.id)===rec.token)modelPending.delete(d.id);
       var item=seen.get(d.id);
+      if(item&&item.failedToken===rec.token)item.failedToken=null;
       if(item&&item.modelVerdict&&item.modelVerdict.batchToken===rec.token)item.modelVerdict=null;
     });
   }
@@ -547,9 +549,10 @@
   }
   function resetModels(){
     modelAuthorizationFailed=false;
+    lastModelError="";
     modelEpoch++;
     modelPending.clear();modelBatches.clear();
-    seen.forEach(function(item){item.modelVerdict=null;});
+    seen.forEach(function(item){item.modelVerdict=null;item.failedToken=null;});
   }
   function requestModel(items) {
     if (!items.length) return;
@@ -571,35 +574,30 @@
         }
         rec.pending=false;
         rec.input.forEach(function(d){if(modelPending.get(d.id)===rec.token)modelPending.delete(d.id);});
-        if(!resp){
-          dropBatch(rec);
-          lastModelError="モデルからの応答がありませんでした"+(chrome.runtime.lastError?"（"+chrome.runtime.lastError.message+"）":"");
-          renderPanel();return;
-        }
+        if(!resp)resp={verdicts:[],error:"モデルからの応答がありませんでした"};
         if(resp.stale){dropBatch(rec);renderPanel();schedulePagePass();return;}
-        var authError=[resp.error].concat(resp.errors||[]).some(function(e){return /HTTP (401|403)\b/.test(String(e||""));});
-        if(authError){
-          resetModels();modelAuthorizationFailed=true;
-          lastModelError="モデルの認証に失敗しました。設定を確認してください。ルール判定に切り替えました。";
-          processPage(false,true);return;
-        }
-
-        if(resp.error)lastModelError=resp.error;
+        if([resp.error].concat(resp.errors||[]).some(function(e){return /HTTP (401|403)\b/.test(String(e||""));})){
+          modelAuthorizationFailed=true;
+          lastModelError="認証に失敗しました。設定を確認して再判定してください。";
+        } else if(resp.error)lastModelError=resp.error;
         else if(resp.errors&&resp.errors.length)lastModelError=resp.errors.join(" / ");
-        else lastModelError="";
-        var accepted=0, allowed=new Set(rec.input.map(function(d){return d.id;}));
+        var allowed=new Set(rec.input.map(function(d){return d.id;}));
         withCatalogAnchor(function(){
-        (resp.verdicts||[]).forEach(function(v){
-          var item=seen.get(String(v.id));
-          if(!item||!allowed.has(String(v.id))||userShown.has(String(v.id)))return;
-          if(["hidden","borderline","show"].indexOf(v.verdict)===-1)return;
-          item.modelVerdict={verdict:v.verdict,confidence:typeof v.confidence==="number"?v.confidence:null,
-            reason:v.reason||"",gated:rec.backend!=="chat",batchToken:rec.token};
-          accepted++;
-          refreshItem(item);
-        });
-        if(!accepted)dropBatch(rec);
-        renderPanel();
+          (resp.verdicts||[]).forEach(function(v){
+            var item=seen.get(String(v.id));
+            if(!item||!allowed.has(String(v.id))||userShown.has(String(v.id)))return;
+            if(["hidden","borderline","show"].indexOf(v.verdict)===-1)return;
+            item.modelVerdict={verdict:v.verdict,confidence:typeof v.confidence==="number"?v.confidence:null,
+              reason:v.reason||"",gated:rec.backend!=="chat",batchToken:rec.token};
+            allowed.delete(String(v.id));
+            refreshItem(item);
+          });
+          allowed.forEach(function(id){
+            var item=seen.get(id);
+            if(item){item.failedToken=rec.token;refreshItem(item);}
+          });
+          if(modelAuthorizationFailed)seen.forEach(refreshItem);
+          renderPanel();
         });
       }
     );
@@ -722,17 +720,22 @@
 
   function counts() {
     var hidden = 0;
-    var borderline = 0;
+    var borderline = 0, failed = 0;
     seen.forEach(function (item) {
       if (item.verdict === "hidden") hidden++;
       if (item.verdict === "borderline") borderline++;
+      if (item.failedToken || modelAuthorizationFailed) {
+        var input=judgmentInput(item);
+        input.modelFailed=false;
+        if(BoothSlopJudgment.shouldRequestModel(input))failed++;
+      }
     });
-    return { total: seen.size, hidden: hidden, borderline: borderline };
+    return { total: seen.size, hidden: hidden, borderline: borderline, failed:failed };
   }
 
   function backendLabel() {
     if (settings.backend === "jev") return "Jev";
-    if (settings.backend === "laya") return "Laya（ローカル）";
+    if (settings.backend === "laya") return /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(settings.layaBaseUrl)?"Laya（ローカル）":"Laya";
     if (settings.backend === "chat") return "会話型API";
     return "ルールのみ";
   }
@@ -817,7 +820,7 @@
     });
     renderHiddenSection(hiddenItems);
     var signature = JSON.stringify([
-      settings.hideStyle,settings.r6Threshold,settings.borderlineBehavior,profileState.active,profileState.profiles.map(p=>p.name),c.total, c.hidden, c.borderline,
+      settings.hideStyle,settings.r6Threshold,settings.borderlineBehavior,profileState.active,profileState.profiles.map(p=>p.name),c.total, c.hidden, c.borderline, c.failed, modelPending.size,
       settings.mode, settings.backend, modelConfigured, credentialError, modelAuthorizationFailed, lastModelError,
       panelListOpen, settings.panelVerbosity, userShown.size,
       Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
@@ -856,13 +859,15 @@
     }
     var modeNote = settings.mode === "heuristic" || (!modelConfigured&&!credentialError&&!modelAuthorizationFailed)
       ? "（基本の一覧整理）"
-      : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelAuthorizationFailed ? "：認証エラー（ルール判定を使っています）" : modelConfigured ? "" : credentialError ? "：認証情報を確認（ルール判定を使っています）" : "：未設定（ルール判定を使っています）") + "）";
+      : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelAuthorizationFailed ? "：認証エラー（判定済みの商品は維持）" : modelConfigured ? "" : credentialError ? "：認証情報を確認（ルール判定を使っています）" : "：未設定（ルール判定を使っています）") + "）";
     var blockedCount = Object.keys(blockedShopKeys).length;
     panel.innerHTML =
       '<div class="mirusig-list-head"><span>ミルシグ for BOOTH</span>' +
       '<button class="mirusig-list-btn" data-act="toggle">ON → OFF</button></div>' +
       '<div class="mirusig-list-sub">' +
       c.total + "件中 " + c.hidden + "件非表示・" + c.borderline + "件要確認" + modeNote +
+      (modelPending.size ? "<br>判定中 "+modelPending.size+"件" : "") +
+      (c.failed ? "<br>判定不能 "+c.failed+"件（該当分はルール判定）" : "") +
       (blockedCount ? "・ブロック中のショップ " + blockedCount + "件" : "") +
       (Object.keys(blockedShops).length ? "・旧表示名の登録 " + Object.keys(blockedShops).length + "件（使っていません・設定で確認）" : "") +
       (lastModelError

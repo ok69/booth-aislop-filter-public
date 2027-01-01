@@ -53,10 +53,10 @@
     var fixed = manualOrShop(x);
     if (fixed) return fixed;
     if (x.modelConfigured && eligibleByMode(x) && x.model) return modelDisplay(x);
-    return ruleDisplay(!x.modelConfigured && x.mode==="model" ? Object.assign({},x,{mode:"heuristic"}) : x);
+    return ruleDisplay((!x.modelConfigured || x.modelFailed) && x.mode==="model" ? Object.assign({},x,{mode:"heuristic"}) : x);
   }
   function shouldRequestModel(x) {
-    return !manualOrShop(x) && !!x.modelConfigured && eligibleByMode(x) && !x.model && !x.modelPending;
+    return !manualOrShop(x) && !!x.modelConfigured && eligibleByMode(x) && !x.model && !x.modelPending && !x.modelFailed;
   }
   root.BoothSlopJudgment={modeFor:modeFor,modeLabel:modeLabel,isPersonal:isPersonal,resolveDisplay:resolveDisplay,shouldRequestModel:shouldRequestModel};
   if (typeof module !== "undefined" && module.exports) module.exports=root.BoothSlopJudgment;

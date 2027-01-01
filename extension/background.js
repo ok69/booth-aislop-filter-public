@@ -45,7 +45,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   // after the logic that produced them changed. The version is part of
   // the cache key; pruneCache drops entries written under any other
   // version. (v0.1/v0.2 wrote unversioned keys, which never match.)
-  var CACHE_VERSION = "v6";
+  var CACHE_VERSION = "v7";
   // Default cache TTL: 24 hours (v0.2.1, was 7 days). BOOTH new arrivals
   // turn over fast — two snapshots an hour apart shared only 11 of 60
   // items — so a week-old verdict is unlikely to be reused and may be
@@ -89,12 +89,26 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   }
   function saveCredentials(msg){
     var task=credentialQueue.then(async function(){
-      if(!msg.config)return credentials().save(msg.credentials,msg.reset===true);
-      cacheEpoch++;
+      if(!msg.config && !msg.reset)throw new Error("設定が必要です");
+      invalidateFlights();
       await cacheWrite({credentialUpdatePending:true});
-      var result=await credentials().save(msg.credentials,msg.reset===true);
+      var values=Object.assign({},msg.credentials);
+      if(!msg.reset){
+        var previous=await credentials().read();
+        ["jev","llm"].forEach(function(kind){
+          var key=kind+"ApiKey", binding=kind+"Origin";
+          if(!(key in values)){
+            values[key]=previous[key];
+            values[binding]=previous[binding];
+          }else if(values[key]){
+            var origin=BoothEndpointAccess.origin(msg.config[kind+"BaseUrl"]);
+            if(!origin || origin!==values[binding])throw new Error("接続先を確認してください");
+          }
+        });
+      }
+      var result=await credentials().save(values,msg.reset===true);
       await new Promise(function(resolve,reject){
-        chrome.storage.sync.set(msg.config,function(){
+        chrome.storage.sync.set(msg.config||{},function(){
           if(chrome.runtime.lastError)reject(new Error("Configuration save failure"));else resolve();
         });
       });
@@ -212,13 +226,38 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     return new Promise(function (resolve) { setTimeout(resolve, ms); });
   }
 
-  function fetchWithTimeout(url, options, ms) {
+  var activeRequests = new Set();
+  function invalidateFlights() {
+    cacheEpoch++;
+    activeRequests.forEach(function(controller){controller.abort();});
+  }
+
+  // Every send, including retries and shape fallback, passes this fence.
+  async function fetchWithTimeout(url, options, ms, epoch) {
+    if (epoch !== cacheEpoch) throw new Error("判定を中止しました");
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, ms || 30000);
     options.signal = controller.signal;
     // Never forward product data or tokens through an unexpected redirect.
     options.redirect = "error";
-    return fetch(url, options).finally(function () { clearTimeout(timer); });
+    activeRequests.add(controller);
+    try {
+      var response = await fetch(url, options);
+      if (!response.ok) return response;
+      var body;
+      try { body=await response.json(); }
+      catch(err){
+        if(err.name!=="SyntaxError")throw err;
+        // Do not echo raw response fragments or retry malformed JSON.
+        var invalid=new Error("応答のJSON形式が不正です");
+        invalid.invalidResponse=true;
+        throw invalid;
+      }
+      return {ok:true,body:body};
+    } finally {
+      activeRequests.delete(controller);
+      clearTimeout(timer);
+    }
   }
 
   function digitless(title) {
@@ -292,6 +331,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     }
     if (!ans || typeof ans !== "object") return null;
     var choice = ans.choice || ans.value || ans.answer;
+    if (["choice","value","answer"].some(function(k){return k in ans && ans[k] !== choice;})) return null;
     if (SYSTEM_ONE_OPTIONS.indexOf(choice) === -1) return null;
     var probs = ans.probabilities || ans.probs || ans.distribution || {};
     var conf = ans.confidence;
@@ -305,7 +345,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     };
   }
 
-  function callSystemOneOnce(baseUrl, apiKey, model, items, variant) {
+  function callSystemOneOnce(baseUrl, apiKey, model, items, variant, epoch) {
     var url = baseUrl.replace(/\/+$/, "") + "/systemone";
     return fetchWithTimeout(
       url,
@@ -317,14 +357,14 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
         },
         body: JSON.stringify(buildSystemOneBody(items, model, variant)),
       },
-      CALL_TIMEOUT_MS
+      CALL_TIMEOUT_MS, epoch
     ).then(function (res) {
       if (!res.ok) {
         var err=new Error("System One HTTP "+res.status);
         err.status=res.status;
         throw err;
       }
-      return res.json();
+      return res.body;
     });
   }
 
@@ -333,23 +373,23 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   // "Remote end closed connection", no HTTP code). A 400 on variant 0 falls
   // back to the criteria-only shape within the same attempt; a 400 on
   // variant 1, or any other 4xx, is not retried (it will not fix itself).
-  function callOnceWithShapeFallback(baseUrl, apiKey, model, items) {
-    return callSystemOneOnce(baseUrl, apiKey, model, items, 0).catch(function (err) {
+  function callOnceWithShapeFallback(baseUrl, apiKey, model, items, epoch) {
+    return callSystemOneOnce(baseUrl, apiKey, model, items, 0, epoch).catch(function (err) {
       if (err && err.status === 400) {
-        return callSystemOneOnce(baseUrl, apiKey, model, items, 1);
+        return callSystemOneOnce(baseUrl, apiKey, model, items, 1, epoch);
       }
       throw err;
     });
   }
 
-  function callSystemOneBatch(baseUrl, apiKey, model, items) {
+  function callSystemOneBatch(baseUrl, apiKey, model, items, epoch) {
     var attempts = 0;
     function run(attempt) {
       attempts = attempt;
-      return callOnceWithShapeFallback(baseUrl, apiKey, model, items)
+      return callOnceWithShapeFallback(baseUrl, apiKey, model, items, epoch)
         .catch(function (err) {
-          var retryable = !err.status || err.status >= 500;
-          if (retryable && attempt < MAX_ATTEMPTS) {
+          var retryable = !err.invalidResponse && (!err.status || err.status >= 500);
+          if (epoch === cacheEpoch && retryable && attempt < MAX_ATTEMPTS) {
             return sleep(BACKOFF_BASE_MS * attempt).then(function () {
               return run(attempt + 1);
             });
@@ -368,7 +408,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     return items.map(function (it, i) {
       var parsed = parseSystemOneAnswer(answers["item_" + (i + 1)]);
       if (!parsed) {
-        return { id: String(it.id), verdict: "show", confidence: null, reason: label + ": 応答を解釈できませんでした" };
+        return { id: String(it.id), invalid: true, verdict: "show", confidence: null, reason: label + ": 応答を解釈できませんでした" };
       }
       var verdict = parsed.choice === "hide" ? "hidden" : parsed.choice;
       var conf = parsed.confidence;
@@ -395,14 +435,14 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     var chain = Promise.resolve();
     batches.forEach(function (batch, bi) {
       chain = chain.then(function () {
-        return callSystemOneBatch(cfg.baseUrl, cfg.apiKey, cfg.model, batch)
+        return callSystemOneBatch(cfg.baseUrl, cfg.apiKey, cfg.model, batch, cfg.epoch)
           .then(function (r) {
             var u = r.resp && r.resp.usage;
             if (u) {
               usage.input += u.input_tokens || 0;
               usage.output += u.output_tokens || 0;
             }
-            out.push.apply(out, systemOneVerdicts(batch, r.resp, cfg.label));
+            out.push.apply(out, systemOneVerdicts(batch, r.resp, cfg.label).filter(function(v){return !v.invalid;}));
           })
           .catch(function (err) {
             console.warn("[mirusig-list] " + cfg.label + " batch failed after " +
@@ -417,19 +457,10 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
 
   // Extract a JSON array from chat-model output, tolerating fences / prose.
   function parseVerdicts(text) {
-    if (!text) return [];
     try {
       var parsed = JSON.parse(text);
-      if (Array.isArray(parsed)) return parsed;
-    } catch (e) { /* fall through to extraction */ }
-    var m = text.match(/\[[\s\S]*\]/);
-    if (m) {
-      try {
-        var parsed2 = JSON.parse(m[0]);
-        if (Array.isArray(parsed2)) return parsed2;
-      } catch (e2) { /* give up */ }
-    }
-    return [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) { return []; }
   }
 
   // Adapter: OpenAI-compatible chat completions; chat models report no confidence.
@@ -441,7 +472,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       }))},
     ], temperature: 0};
   }
-  function callChat(baseUrl, apiKey, model, items) {
+  function callChat(baseUrl, apiKey, model, items, epoch) {
     var url = baseUrl.replace(/\/+$/, "") + "/chat/completions";
     return fetchWithTimeout(
       url,
@@ -453,11 +484,11 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
         },
         body: JSON.stringify(buildChatBody(model,items)),
       },
-      60000
+      60000, epoch
     )
       .then(function (res) {
         if (!res.ok) throw new Error("会話型API HTTP " + res.status);
-        return res.json();
+        return res.body;
       })
       .then(function (json) {
         var text =
@@ -480,11 +511,20 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     var chain = Promise.resolve();
     batches.forEach(function (batch, bi) {
       chain = chain.then(function () {
-        return callChat(cfg.baseUrl, cfg.apiKey, cfg.model, batch)
+        return callChat(cfg.baseUrl, cfg.apiKey, cfg.model, batch, cfg.epoch)
           .then(function (vs) {
+            var ids=new Set(), duplicates=new Set();
+            vs.forEach(function(v){
+              if(!v || !["string","number"].includes(typeof v.id))return; // Never coerce objects to product IDs.
+              var id=String(v.id);
+              if(ids.has(id))duplicates.add(id);
+              ids.add(id);
+            });
             vs.forEach(function (v) {
-              if (!v || !v.id) return;
-              var verdict = ["hide", "borderline", "show"].indexOf(v.verdict) !== -1 ? v.verdict : "show";
+              if (!v || !["string","number"].includes(typeof v.id) || duplicates.has(String(v.id))) return;
+              if (!["hide","borderline","show"].includes(v.verdict)) return;
+              if (v.reason!=null && typeof v.reason!=="string") return;
+              var verdict=v.verdict;
               out.push({
                 id: String(v.id),
                 verdict: verdict === "hide" ? "hidden" : verdict,
@@ -545,7 +585,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     });
   }
   function clearCache(reason){
-    cacheEpoch++;
+    invalidateFlights();
     var signal={id:String(Date.now())+"-"+String(cacheEpoch)+"-"+String(Math.random()),reason:reason||"explicit"};
     return cacheTask(function(){return cacheWrite({verdictCache:{},verdictCacheRevision:signal}).then(function(){return signal;});});
   }
@@ -555,7 +595,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   function cacheSettingsChanged(changes,area){
     // Enabled and routing-mode transitions end shared in-flight work without
     // deleting previously committed cache entries.
-    if(area==="sync"&&["enabled","mode"].some(function(k){return changes[k]&&changes[k].oldValue!==changes[k].newValue;}))cacheEpoch++;
+    if(area==="sync"&&["enabled","mode"].some(function(k){return changes[k]&&changes[k].oldValue!==changes[k].newValue;}))invalidateFlights();
     var keys=area==="sync"?configurationKeys:area==="local"?credentialKeys:[];
     if(keys.some(function(k){return changes[k]&&changes[k].oldValue!==changes[k].newValue;})){
       clearCache("config").catch(function(){});
@@ -653,6 +693,10 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       else return {verdicts:[],error:"判定に使うモデルが未設定です（設定ページで選んでください）"};
       if(!cfg.baseUrl||!cfg.model||(cfg.kind!=="systemone"&&!cfg.apiKey)||(backend==="jev"&&!cfg.apiKey))
         return {verdicts:[],error:cfg.label+"が未設定です（設定ページで base URL・モデル・APIキーを入力してください）"};
+      var boundOrigin=backend==="jev"?local.jevOrigin:local.llmOrigin;
+      if(backend!=="laya" && (!boundOrigin || boundOrigin!==BoothEndpointAccess.origin(cfg.baseUrl)))
+        return {verdicts:[],error:"接続先を確認し、設定でAPIキーを再入力してください。"};
+      cfg.epoch=epoch;
       return endpointAllowed(cfg.baseUrl).then(function(allowed){
       if(epoch!==cacheEpoch)return staleModel();
       if(!allowed)return {verdicts:[],error:"接続先が許可されていません。設定ページから許可してください。"};
@@ -664,7 +708,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       var chain=Promise.resolve();
       batches.forEach(function(batch){
         chain=chain.then(function(){
-          if(epoch!==cacheEpoch)return;
+          if(epoch!==cacheEpoch || errors.some(function(e){return /HTTP (401|403)\b/.test(e);}))return;
           return batchFingerprint(backend,cfg,batch).then(function(digest){
             if(epoch!==cacheEpoch)return;
             return judgeBatch(batch,digest,cfg,epoch,ttlMs).then(function(r){
@@ -697,7 +741,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       });
     });
     if(chrome.storage.onChanged)chrome.storage.onChanged.addListener(cacheSettingsChanged);
-    if(chrome.permissions&&chrome.permissions.onRemoved)chrome.permissions.onRemoved.addListener(function(){cacheEpoch++;});
+    if(chrome.permissions&&chrome.permissions.onRemoved)chrome.permissions.onRemoved.addListener(function(){invalidateFlights();});
     chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       if(msg.type==="credentialStatus"){
         credentialStatus().then(sendResponse,function(){sendResponse({ok:false,error:true});});return true;
@@ -723,7 +767,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       if (msg.type === "invalidateModelFlights") {
         // Explicit OFF fence. Advance before acknowledging so a subsequent
         // ON request can neither join nor read an unfinished old flight.
-        cacheEpoch++;sendResponse({ok:true});return true;
+        invalidateFlights();sendResponse({ok:true});return true;
       }
       if (msg.type === "clearCache") {
         clearCache().then(function(revision){sendResponse({ok:true,revision:revision.id});},function(){sendResponse({ok:false,error:"キャッシュ削除に失敗しました"});});
@@ -731,20 +775,23 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       }
       if (msg.type === "testChat") {
         if(!trustedOptions(sender)){sendResponse({ok:false,error:"Not authorized"});return true;}
+        var probeEpoch=cacheEpoch;
         var url = (msg.baseUrl || "").replace(/\/+$/, "") + "/models";
         endpointAllowed(msg.baseUrl).then(function(allowed){
         if(!allowed)throw new Error("接続先が許可されていません");
+          if(msg.apiKey && msg.keyOrigin!==BoothEndpointAccess.origin(msg.baseUrl))throw new Error("APIキーを再入力してください");
         return fetchWithTimeout(
           url,
           { method: "GET", headers: { Authorization: "Bearer " + (msg.apiKey || "") } },
-          20000
+          20000, probeEpoch
         );})
           .then(function (res) {
             if (!res.ok) throw new Error("HTTP " + res.status);
-            return res.json();
+            return res.body;
           })
           .then(function (json) {
-            var ids = ((json && json.data) || []).map(function (m) { return m.id; }).slice(0, 20);
+            if(!json || !Array.isArray(json.data))throw new Error("モデル一覧を取得できませんでした");
+            var ids = json.data.map(function (m) { return m.id; }).slice(0, 20);
             sendResponse({ ok: true, models: ids });
           })
           .catch(function (err) {
@@ -762,13 +809,15 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
           price: "¥ 100", category: "3Dモデル",
           pageShopCount: 1, pageSameTitleCount: 1,
         }];
-        var t0 = Date.now();
+        var t0 = Date.now(), testEpoch=cacheEpoch;
         endpointAllowed(msg.baseUrl).then(function(allowed){
           if(!allowed)throw new Error("接続先が許可されていません");
-          return callSystemOneBatch(msg.baseUrl || "", msg.apiKey || "", msg.model || "jev-latest", probe);
+          if(msg.apiKey && msg.keyOrigin!==BoothEndpointAccess.origin(msg.baseUrl))throw new Error("APIキーを再入力してください");
+          return callSystemOneBatch(msg.baseUrl || "", msg.apiKey || "", msg.model || "jev-latest", probe, testEpoch);
         })
           .then(function (r) {
             var v = systemOneVerdicts(probe, r.resp, "test")[0];
+            if(v.invalid)throw new Error("テスト商品の判定を解釈できませんでした");
             sendResponse({
               ok: true,
               model: (r.resp && r.resp.model) || msg.model,

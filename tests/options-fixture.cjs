@@ -50,6 +50,11 @@ check('granted host persists chosen endpoint',syncWrites===before+1&&fixtureSync
 select('mode','heuristic');const n=grants.length;permissionAllowed=false;el('save').click();
 check('rule mode saves without remote permission request',grants.length===n&&fixtureSync.mode==='heuristic',grants.length);
 check('credentials sent only to the vault worker, not local/sync storage',fixtureCredentials.jevApiKey==='synthetic-only'&&!('jevApiKey' in fixtureLocal)&&!('jevApiKey' in fixtureSync),true);
+el('jevApiKey').dispatchEvent(new Event('input'));
+el('jevBaseUrl').value='https://fixture.invalid/v2';el('jevBaseUrl').dispatchEvent(new Event('input'));
+check('same origin path retains key',el('jevApiKey').value==='synthetic-only',true);
+el('jevBaseUrl').value='https://fixture.invalid:8443/v1';el('jevBaseUrl').dispatchEvent(new Event('input'));
+check('port change clears key and requests reentry',!el('jevApiKey').value&&el('credentialStatus').textContent.includes('再入力'),true);
 document.getElementById('test-result').textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});
 </script>`;
   return html.replace('<body>','<body>'+setup)

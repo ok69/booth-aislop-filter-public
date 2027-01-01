@@ -19,3 +19,11 @@ test('rule borderline hide is a separate display preference, not a model certain
 test('pending, previously judged, unconfigured, manual or suppressed do not request',()=>{for(const x of [{modelPending:true},{model:model('show')},{modelConfigured:false},{override:'manual-hide'},{shopBlocked:true},{burst:true}])assert.equal(request({mode:'model',...x}),false)});
 test('legacy personal selector falls back to rules without widening ordinary legacy scope',()=>{assert.equal(typeof engine.modeFor,'function');assert.equal(engine.modeFor({mode:'llm',backend:'laya',layaModel:'booth-personal-0123456789ab'}),'heuristic');assert.equal(engine.modeFor({mode:'llm',backend:'jev'}),'llm');assert.equal(engine.modeFor({mode:'undefined'}),'heuristic')});
 test('unavailable model mode falls back to product rules without requests',()=>{for(const mode of ['model','personal']){assert.equal(pick({mode,modelConfigured:false,rule:rule('hidden')}).verdict,'hidden');assert.equal(request({mode,modelConfigured:false,rule:rule('hidden')}),false);}});
+
+test("model waiting shows, failed items use rules until explicit retry",()=>{
+ const x={mode:"model",rule:rule("hidden")};
+ assert.equal(pick({...x,modelPending:true}).verdict,"show");
+ assert.equal(pick({...x,modelFailed:true}).verdict,"hidden");
+ assert.equal(request({...x,modelFailed:true}),false);
+ assert.equal(pick({...x,modelFailed:true,override:"manual-show"}).verdict,"show");
+});
