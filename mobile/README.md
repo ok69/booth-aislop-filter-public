@@ -32,7 +32,7 @@ BOOTH非公式。R1〜R6の端末内ルールをPC版と共用します。AI、�
 ## 0.1.1: 非表示一覧にサムネイル
 
 - BOOTH一覧に元から含まれる画像（商品IDが一致するBOOTH CDNのみ）を、非表示一覧を開いたときに遅延表示。欠落・読込失敗は文字だけで表示。商品詳細への追加リクエストなし。「一覧へ戻る」も追加。
-- 0.1.0からの更新は[試用版配布リンク](https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js)をSafariで開き、Userscriptsの「Tap to re-install」を選択。同じ名前/保存キーの置換なので初期設定は不要。0.1.1から更新URLを付与。配布枝 mobile-trial は検証済み版だけを指す。実iPhoneでの置換は今後確認。
+- 0.1.0からの更新は[試用版配布リンク](https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js)をSafariで開き、Userscriptsの「Tap to re-install」を選択。同じ名前/保存キーの置換なので初期設定は不要。0.1.1から更新URLを付与。配布枝 mobile-trial は検証済み版だけを指す。iPhone実機で更新後の設定引継ぎを利用者が確認済み。
 - Userscriptsの[インストール実装](https://github.com/quoid/userscripts/blob/dfd3a174abab228c082434d53be58c4acf481404/xcode/Ext-Safari/Functions.swift#L1890-L1950)は同じ名前で再インストールと判定・同名ファイルへ保存。[設定保存実装](https://github.com/quoid/userscripts/blob/dfd3a174abab228c082434d53be58c4acf481404/src/ext/content-scripts/api.js#L1-L28)のファイル名と設定キーも不変。
 - 2027-01-01、同じ旧版からの設定引継ぎ、二重注入防止、閉じた一覧に画像なし、不正なURL・商品ID不一致を拒否、横幅320px、個別復元、更新メタデータ計7/7。既存モバイル16/16・Node93/93。ログアウトした実BOOTHのiPhone幅390pxエミュレーション：60件取得、強め16件非表示、16/16サムネイル表示、個別復元で15件、OFFで0件、横スクロールなし。商品詳細リクエスト0。
-- 0.1.0のiPhone実機では60件中19件非表示と理由一覧の表示を確認済み。0.1.1の実iPhone・Android受け入れは未確認。複数タブの同時設定保存は、同じ保存スナップショットの後勝ちで一方の変更を消すケースが合成試験で再現。今回の画像変更では保存方式を変更していない。
+- 0.1.0のiPhone実機では60件中19件非表示と理由一覧の表示を確認済み。0.1.1のiPhone実機は2027-01-01 14:46に更新・設定引継ぎを利用者が確認。Android実機は未確認。複数タブの同時設定保存は、同じ保存スナップショットの後勝ちで一方の変更を消すケースが合成試験で再現。今回の画像変更では保存方式を変更していない。
