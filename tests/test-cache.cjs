@@ -140,3 +140,16 @@ test("confidence text does not round a below-threshold score up to the threshold
  const reason=confidence=>B.systemOneVerdicts([item(1)],{answers:{item_1:{choice:"hide",confidence}}},"Jev")[0].reason;
  A.match(reason(.699),/0\.699/);A.match(reason(.7),/0\.70/);A.doesNotMatch(reason(42),/42/);
 });
+
+test("chat assigns shared failures to the position in each request",async()=>{
+  const h=harness({backend:"chat"}),items=Array.from({length:60},(_,i)=>item(i+1));
+  const whole=h.judge(items);await h.wait(1);
+  const tail=h.judge(items.slice(30));await h.wait(2);
+  const rows=items.slice(0,30).map(x=>({id:x.id,verdict:"show"}));
+  h.calls[0].answer({choices:[{message:{content:JSON.stringify(rows)}}]});
+  await new Promise(r=>setTimeout(r,50));
+  h.calls[1].http(429);
+  const [a,b]=await Promise.all([whole,tail]);
+  A.equal(h.calls.length,2);A.equal(a.verdicts.length,30);
+  A.match(a.errors[0],/バッチ2\/2.*429/);A.match(b.errors[0],/バッチ1\/1.*429/);
+});

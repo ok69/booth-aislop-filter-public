@@ -104,6 +104,7 @@ test("loopback: 61 items, partial answer, failed middle batch, final success",as
   const r=await h.judge(61);
   A.deepEqual(a.calls.map(c=>Object.keys(c.body.questions).length),[30,30,1]);
   A.deepEqual(Array.from(r.verdicts,v=>v.id),["1","61"]);
+  A.match(r.errors[0],/バッチ2\/3.*429/);
   A.equal(Object.keys(h.local.verdictCache).length,2);
 });
 
@@ -143,3 +144,27 @@ test("System One probe distinguishes requested model from returned model",async 
   const first=await probe();A.equal(first.ok,true);A.equal(first.model,null);
   A.equal((await probe()).model,"resolved");A.equal(a.calls.length,2);
 });
+
+for(const n of [60,120]){
+  test("loopback: "+n+" items reuse identical batches and resend only changed input",async t=>{
+    const a=await endpoint(t),h=worker(a.origin);
+    await h.save(a.origin,"synthetic-A");
+    const rows=Array.from({length:n},(_,i)=>item(i+1));
+    const run=()=>h.send({type:"judgeModel",items:rows});
+    const answers=Object.fromEntries(rows.slice(0,30).map((_,i)=>["item_"+(i+1),"show"]));
+    for(let i=0;i<n/30+1;i++)a.replies.push({answers,usage:{input_tokens:10,output_tokens:2}});
+    const first=await run();
+    A.equal(first.verdicts.length,n);A.equal(first.usage.input,n/30*10);
+    const cold=a.calls.length;
+    A.equal((await run()).verdicts.length,n);
+    const warm=a.calls.length-cold;
+    rows[31].price="99";
+    const changed=await run();
+    const resent=a.calls.length-cold-warm;
+    A.deepEqual([cold,warm,resent],[n/30,0,1]);
+    A.equal(changed.usage.input,10);A.equal(changed.verdicts.length,n);
+    A(a.calls.every(c=>Object.keys(c.body.questions).length===30));
+    A.match(a.calls.at(-1).body.state,/99/);
+    t.diagnostic(JSON.stringify({n,cold,warm,resent}));
+  });
+}

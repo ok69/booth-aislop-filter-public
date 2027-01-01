@@ -1,10 +1,9 @@
 // ミルシグ for BOOTH — background service worker
 // Owns all model calls (keeps API keys out of the page) and caches verdicts
-// in chrome.storage.local (24h default, per item id + backend + model +
-// cache version).
+// in chrome.storage.local (24h default, per exact batch fingerprint and item ID).
 //
 // Adapters share one interface:
-//   judge(items, cfg) -> Promise<[{id, verdict, confidence, reason}]>
+//   judge(batch, cfg) -> Promise<{verdicts, usage?}>
 // verdicts use the extension vocabulary: "hidden" | "borderline" | "show".
 //
 //   jev: optional hosted System One model.
@@ -422,43 +421,16 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     });
   }
 
-  // Adapter: Jev or Laya (same System One shape, different endpoint).
-  // Items are judged in sequential batches of BATCH_SIZE; a failed batch is
-  // skipped (those items keep their heuristic verdicts) and does not kill
-  // the remaining batches. Failed batches are reported in `errors` (v0.2.1:
-  // the old code only logged them, so the user never saw a failure).
-  function judgeSystemOne(items, cfg) {
-    var batches = [];
-    for (var i = 0; i < items.length; i += BATCH_SIZE) {
-      batches.push(items.slice(i, i + BATCH_SIZE));
-    }
-    var out = [];
-    var errors = [];
-    var usage = { input: 0, output: 0 };
-    var chain = Promise.resolve();
-    batches.forEach(function (batch, bi) {
-      chain = chain.then(function () {
-        return callSystemOneBatch(cfg.baseUrl, cfg.apiKey, cfg.model, batch, cfg.epoch)
-          .then(function (r) {
-            var u = r.resp && r.resp.usage;
-            if (u) {
-              usage.input += u.input_tokens || 0;
-              usage.output += u.output_tokens || 0;
-            }
-            out.push.apply(out, systemOneVerdicts(batch, r.resp, cfg.label).filter(function(v){return !v.invalid;}));
-          })
-          .catch(function (err) {
-            console.warn("[mirusig-list] " + cfg.label + " batch failed after " +
-              (err.attempts || MAX_ATTEMPTS) + " attempts:", err);
-            errors.push(cfg.label + " バッチ" + (bi + 1) + "/" + batches.length +
-              "が失敗しました（" + (err && err.message ? err.message : err) + "）");
-          });
-      });
-    });
-    return chain.then(function () { return { verdicts: out, usage: usage, errors: errors }; });
+  // Adapters receive one complete cache batch. Only judgeModel splits a list.
+  async function judgeSystemOne(batch, cfg) {
+    var result=await callSystemOneBatch(cfg.baseUrl, cfg.apiKey, cfg.model, batch, cfg.epoch);
+    var usage=result.resp && result.resp.usage;
+    return {
+      verdicts:systemOneVerdicts(batch,result.resp,cfg.label).filter(function(v){return !v.invalid;}),
+      usage:{input:usage?.input_tokens || 0, output:usage?.output_tokens || 0}
+    };
   }
 
-  // Extract a JSON array from chat-model output, tolerating fences / prose.
   function parseVerdicts(text) {
     try {
       var parsed = JSON.parse(text);
@@ -490,7 +462,11 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       60000, epoch
     )
       .then(function (res) {
-        if (!res.ok) throw new Error("会話型API HTTP " + res.status);
+        if (!res.ok) {
+          var err=new Error("会話型API HTTP " + res.status);
+          err.status=res.status;
+          throw err;
+        }
         return res.body;
       })
       .then(function (json) {
@@ -504,48 +480,25 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       });
   }
 
-  function judgeChat(items, cfg) {
-    var batches = [];
-    for (var i = 0; i < items.length; i += BATCH_SIZE) {
-      batches.push(items.slice(i, i + BATCH_SIZE));
+  async function judgeChat(batch, cfg) {
+    var rows=await callChat(cfg.baseUrl, cfg.apiKey, cfg.model, batch, cfg.epoch);
+    var byId=new Map();
+    for(const row of rows){
+      if(!row || !["string","number"].includes(typeof row.id))continue;
+      const id=String(row.id);
+      // An ambiguous ID stays invalid even if it appears a third time.
+      byId.set(id,byId.has(id)?null:row);
     }
-    var out = [];
-    var errors = [];
-    var chain = Promise.resolve();
-    batches.forEach(function (batch, bi) {
-      chain = chain.then(function () {
-        return callChat(cfg.baseUrl, cfg.apiKey, cfg.model, batch, cfg.epoch)
-          .then(function (vs) {
-            var ids=new Set(), duplicates=new Set();
-            vs.forEach(function(v){
-              if(!v || !["string","number"].includes(typeof v.id))return; // Never coerce objects to product IDs.
-              var id=String(v.id);
-              if(ids.has(id))duplicates.add(id);
-              ids.add(id);
-            });
-            vs.forEach(function (v) {
-              if (!v || !["string","number"].includes(typeof v.id) || duplicates.has(String(v.id))) return;
-              if (!["hide","borderline","show"].includes(v.verdict)) return;
-              if (v.reason!=null && typeof v.reason!=="string") return;
-              var verdict=v.verdict;
-              out.push({
-                id: String(v.id),
-                verdict: verdict === "hide" ? "hidden" : verdict,
-                confidence: null,
-                reason: v.reason ? cfg.label + ": " + v.reason : "",
-              });
-            });
-          })
-          .catch(function (err) {
-            console.warn("[mirusig-list] chat batch failed:", err);
-            errors.push(cfg.label + " バッチ" + (bi + 1) + "/" + batches.length +
-              "が失敗しました（" + (err && err.message ? err.message : err) + "）");
-          });
+    var verdicts=[];
+    for(const [id,row] of byId){
+      if(!row || !["hide","borderline","show"].includes(row.verdict))continue;
+      if(row.reason!=null && typeof row.reason!=="string")continue;
+      verdicts.push({
+        id:id, verdict:row.verdict==="hide"?"hidden":row.verdict, confidence:null,
+        reason:row.reason?cfg.label+": "+row.reason:""
       });
-    });
-    // v0.2.1: returns { verdicts, errors } (was a bare verdict array);
-    // judgeModel adapts the shape, and the Node harness reads it the same way.
-    return chain.then(function () { return { verdicts: out, errors: errors }; });
+    }
+    return {verdicts:verdicts};
   }
 
   // Cache keys are hashes of the exact outbound batch and the effective
@@ -627,7 +580,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     }).then(function(cached){
       if(!cached||epoch!==cacheEpoch)return staleModel();
       if(batch.every(function(it){return !!cached[keys.get(String(it.id))];})){
-        return {verdicts:batch.map(function(it){return verdictFromEntry(it.id,cached[keys.get(String(it.id))]);}),errors:[],usage:null};
+        return {verdicts:batch.map(function(it){return verdictFromEntry(it.id,cached[keys.get(String(it.id))]);}),usage:null};
       }
       var run=cfg.kind==="systemone"?judgeSystemOne(batch,cfg):judgeChat(batch,cfg);
       return run.then(function(r){
@@ -640,7 +593,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
           var result=verdictFromEntry(id,v);
           entries[key]={verdict:result.verdict,confidence:result.confidence,reason:result.reason,ts:started,order:order};
         });
-        if(!returned.size)return {verdicts:[],usage:r.usage,errors:r.errors||[]};
+        if(!returned.size)return {verdicts:[],usage:r.usage};
         return cacheTask(function(){
           if(epoch!==cacheEpoch)return staleModel();
           return storageGet({verdictCache:{}}).then(function(latest){
@@ -656,10 +609,13 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
               // later clears and new flights will see the prior durable cache.
               if(epoch!==cacheEpoch)return cacheWrite({verdictCache:before}).then(staleModel);
               // Respond using the committed winner, never an obsolete result.
-              return {verdicts:Array.from(returned,function(id){return verdictFromEntry(id,merged[keys.get(id)]);}),usage:r.usage,errors:r.errors||[]};
+              return {verdicts:Array.from(returned,function(id){return verdictFromEntry(id,merged[keys.get(id)]);}),usage:r.usage};
             });
           });
         });
+      },function(err){
+        // The same flight can be batch 2/2 in one tab and 1/1 in another.
+        return {verdicts:[],failure:err};
       });
     });
     inFlightBatches.set(flightKey,flight);
@@ -700,33 +656,37 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       if(backend!=="laya" && (!boundOrigin || boundOrigin!==BoothEndpointAccess.origin(cfg.baseUrl)))
         return {verdicts:[],error:"接続先を確認し、設定でAPIキーを再入力してください。"};
       cfg.epoch=epoch;
-      return endpointAllowed(cfg.baseUrl).then(function(allowed){
-      if(epoch!==cacheEpoch)return staleModel();
-      if(!allowed)return {verdicts:[],error:"接続先が許可されていません。設定ページから許可してください。"};
-      var ttlMs=(typeof s.cacheTtlHours==="number"&&s.cacheTtlHours>0?s.cacheTtlHours:DEFAULT_CACHE_TTL_HOURS)*3600000;
-      var verdicts=[], errors=[], usage=null;
-      var batches=[], seenIds=new Set();
-      var unique=items.filter(function(x){if(!x||x.id==null||seenIds.has(String(x.id)))return false;seenIds.add(String(x.id));return true;});
-      for(var i=0;i<unique.length;i+=BATCH_SIZE)batches.push(unique.slice(i,i+BATCH_SIZE));
-      var chain=Promise.resolve();
-      batches.forEach(function(batch){
-        chain=chain.then(function(){
-          if(epoch!==cacheEpoch || errors.some(function(e){return /HTTP (401|403)\b/.test(e);}))return;
-          return batchFingerprint(backend,cfg,batch).then(function(digest){
-            if(epoch!==cacheEpoch)return;
-            return judgeBatch(batch,digest,cfg,epoch,ttlMs).then(function(r){
-              if(r.stale||epoch!==cacheEpoch)return;
-              (r.verdicts||[]).forEach(function(v){verdicts.push(v);});
-              (r.errors||[]).forEach(function(x){errors.push(x);});
-              if(r.usage){if(!usage)usage={input:0,output:0};usage.input+=r.usage.input||0;usage.output+=r.usage.output||0;}
-            });
-          });
-        });
-      });
-      return chain.then(function(){
+      return endpointAllowed(cfg.baseUrl).then(async function(allowed){
         if(epoch!==cacheEpoch)return staleModel();
+        if(!allowed)return {verdicts:[],error:"接続先が許可されていません。設定ページから許可してください。"};
+        var ttlMs=(typeof s.cacheTtlHours==="number"&&s.cacheTtlHours>0?s.cacheTtlHours:DEFAULT_CACHE_TTL_HOURS)*3600000;
+        var verdicts=[], errors=[], usage=null, seenIds=new Set();
+        var unique=items.filter(function(item){
+          if(!item || item.id==null || seenIds.has(String(item.id)))return false;
+          seenIds.add(String(item.id));
+          return true;
+        });
+        var count=Math.ceil(unique.length/BATCH_SIZE);
+        for(let index=0;index<count;index++){
+          if(epoch!==cacheEpoch)return staleModel();
+          const batch=unique.slice(index*BATCH_SIZE,(index+1)*BATCH_SIZE);
+          const digest=await batchFingerprint(backend,cfg,batch);
+          const result=await judgeBatch(batch,digest,cfg,epoch,ttlMs);
+          if(result.stale || epoch!==cacheEpoch)return staleModel();
+          if(result.failure){
+            const err=result.failure;
+            errors.push(cfg.label+" バッチ"+(index+1)+"/"+count+"が失敗しました（"+(err.message||err)+"）");
+            if(err.status===401 || err.status===403)break;
+            continue;
+          }
+          verdicts.push(...result.verdicts);
+          if(result.usage){
+            if(!usage)usage={input:0,output:0};
+            usage.input+=result.usage.input;
+            usage.output+=result.usage.output;
+          }
+        }
         return {verdicts:verdicts,usage:usage,errors:errors};
-      });
       });
     });
   }

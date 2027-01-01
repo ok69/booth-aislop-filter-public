@@ -34,14 +34,16 @@
     return url ? "対象商品ページ: "+url+"\n\n"+INSTRUCTIONS : null;
   }
   function mount(doc,href,clipboard){
+    // The extension passes the live Location. Retain only the public prompt.
     const prompt=buildPrompt(href);
-    if(!prompt)return null;
     const current=doc.getElementById(ID);
-    if(current)return current;
-    const detail=doc.querySelector("#js-item-info-detail,.market-item-detail");
-    if(!detail)return null;
-    // A shop home header can also be an h1; scope to the item container.
-    const heading=detail.querySelector("h2,h1");
+    const detail=prompt && doc.querySelector("#js-item-info-detail,.market-item-detail");
+    const heading=detail && detail.querySelector("h2,h1");
+    if(current){
+      if(heading && current.previousElementSibling===heading &&
+         current.querySelector("textarea")?.value===prompt)return current;
+      current.remove();
+    }
     if(!heading)return null;
     const el=doc.createElement("section");
     el.id=ID;
@@ -71,12 +73,19 @@
     el.append(row,status,details);
     heading.after(el);
     async function copy(){
+      if(!el.isConnected)return;
+      const latest=buildPrompt(href);
+      if(!latest){el.remove();return;}
+      field.value=latest;
+      status.textContent="";
+      // Navigation or OFF can detach this panel while the clipboard is busy.
+      const stillCurrent=()=>el.isConnected && buildPrompt(href)===latest;
       try{
-        status.textContent="";
-        await clipboard.writeText(prompt);
-        status.textContent="コピーしました。AIに貼り付けてください。";
+        await clipboard.writeText(latest);
+        if(stillCurrent())status.textContent="コピーしました。AIに貼り付けてください。";
       }catch(_){
-        field.value=prompt;
+        if(!stillCurrent())return;
+        field.value=latest;
         details.open=true;
         field.focus();
         field.select();
@@ -96,11 +105,31 @@
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.MiruSigPurchaseCheck=api;
   if(typeof document!=="undefined"&&productUrl(location.href)&&typeof chrome!=="undefined"&&chrome.storage?.sync){
-    function apply(enabled){
-      if(enabled)mount(document,location.href,navigator.clipboard);
-      else document.getElementById(ID)?.remove();
+    let enabled, panel;
+    function refresh(){
+      if(enabled)panel=mount(document,location,navigator.clipboard);
     }
-    chrome.storage.sync.get({enabled:true},s=>{if(!chrome.runtime.lastError)apply(s.enabled);});
+    // A same-document navigation can keep the heading or replace it later.
+    const observer=new MutationObserver(()=>{
+      if(!panel?.isConnected)refresh();
+    });
+    function apply(value){
+      enabled=value;
+      if(!enabled){
+        observer.disconnect();
+        panel?.remove();
+        panel=null;
+        return;
+      }
+      refresh();
+      observer.observe(document.body,{childList:true,subtree:true});
+    }
+    window.navigation?.addEventListener("currententrychange",refresh);
+    window.addEventListener("popstate",refresh);
+    window.addEventListener("pageshow",refresh);
+    chrome.storage.sync.get({enabled:true},s=>{
+      if(enabled===undefined && !chrome.runtime.lastError)apply(s.enabled);
+    });
     chrome.storage.onChanged.addListener((changes,area)=>{
       if(area==="sync"&&changes.enabled)apply(changes.enabled.newValue!==false);
     });
