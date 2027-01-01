@@ -52,23 +52,23 @@
   <p class="hint">目的別プロファイルが有効な間はそのルールが優先されます。下の基本設定は「普段用」に戻したときに使われます。</p>
   <h2>商品名などのルール（R1〜R5）</h2>
   <div class="rules">
-    <label><input type="checkbox" id="rule-r1"> <b>R1 連番シリーズ</b>：同一ショップの商品が一覧に4件以上あり、タイトルが番号以外同一</label>
+    <label><input type="checkbox" id="rule-r1"> <b>R1 連番シリーズ</b>：同一ショップの商品が一覧に4件以上あり、タイトルが番号以外は同じ</label>
     <label><input type="checkbox" id="rule-r2"> <b>R2 連番＋大量点数</b>：Vol.などの連番と「48種／144PNG／96枚」などの大量点数が両方ある</label>
     <label><input type="checkbox" id="rule-r3"> <b>R3 キーワード詰め込み</b>：60文字以上で区切り記号が4つ以上、または「無料お試し」＋連番・大量点数</label>
     <label><input type="checkbox" id="rule-r4"> <b>R4 大量点数パック</b>：30点以上の点数を売りにしたタイトル</label>
     <label><input type="checkbox" id="rule-r5"> <b>R5 連投テンプレート</b>（要確認どまり）：同一ショップの3件以上が書式（前置き＋括弧書き）で完全一致</label>
     <label><input type="checkbox" id="rule-r7"> <b>似たタイトルの連投（試験）</b>：同じショップ内で3件以上の似たタイトルを要確認にする。既定はオフ。</label>
   </div>
-  <p class="hint">ルール優先モードの確定非表示は <b>R1、または R2〜R4 のうち2つ以上</b>。要確認は1つだけ当てはまるもの。非表示にしたものは一覧下部の非表示一覧に理由付きで残り、1件ずつ表示に戻せます。</p>
+  <p class="hint">ルール優先モードで非表示になるのは、<b>R1、または R2〜R4 のうち2つ以上に当てはまるもの</b>です。1つだけ当てはまるものは要確認になります。非表示にしたものは一覧の下の「非表示の商品」に理由つきで残り、1件ずつ表示に戻せます。</p>
 
   <h2>ショップの一覧表示量の調整（全モード共通）</h2>
   <label><input type="checkbox" id="rule-r6"> 同一ショップの商品が多数並ぶ場合に非表示（R6）</label>
   <label for="r6Threshold">直近60商品以内のしきい値</label>
   <input type="number" id="r6Threshold" min="2" max="30" step="1" value="8">
-  <div class="hint">既定8件。検出したショップは同じ一覧中だけ非表示を維持し、ページ・検索条件の変更で解除します。商品の品質とは独立した一覧整理です。</div>
+  <div class="hint">既定8件。非表示は今の一覧の中だけで有効で、ページや検索条件を変えると解除されます。商品の良し悪しとは関係ありません。</div>
 
   <h2>表示まわり</h2>
-  <label for="borderlineBehavior">ルールの要確認の扱い（モデルの保留には適用しない）</label>
+  <label for="borderlineBehavior">ルールの要確認の扱い（モデルが保留にしたものには適用しません）</label>
   <select id="borderlineBehavior">
     <option value="badge">目印（要確認バッジ）付きで表示する</option>
     <option value="hide">非表示にする</option>
@@ -96,7 +96,7 @@
   <button type="button" id="importBlocklist" disabled>確認してショップを追加</button>
   <div id="statusBlocklist" role="status"></div>
   <div class="hint">同じショップは現在の設定を優先し、追加だけ行います。新規追加ショップの個別復元は解除されます。BOOTH公式の非表示設定には書き込みません。</div>
-  <div class="hint">R6（連投）はページ単位の自動判定で、ショップのブロックリスト化はしません。こちらは利用者自身が選んだブロックリストです。削除すると、そのショップは次回から再び表示されます。1件だけ戻してもショップのブロックは解けません。</div>
+  <div class="hint">R6（連投）はページごとの自動判定で、ショップをブロックリストに入れることはしません。こちらは利用者自身が選んだブロックリストです。削除すると、そのショップは次回から再び表示されます。商品を1件だけ戻しても、ショップ全体のブロックは解けません。</div>
   <h3>手動操作の履歴</h3>
   <div id="labelStats"></div>
   <div>
@@ -108,7 +108,7 @@
   </section>
   <section id="viewVotes" hidden>
   <h2>投票データの管理</h2>
-  <p class="hint">「あり」「なし」の明示投票だけを端末に保存します。分からない商品は無投票、選んだボタンをもう一度押すと取り消せます。旧3択の「迷う」は元の記録を保ち、無投票として扱います。preference-v1 JSON と相互に取り込めます。手動非表示・ショップブロックは学習票に変換しません。商品の品質ではなく、自分の第一印象を表します。</p>
+  <p class="hint">あなたが選んだ「あり」「なし」だけを端末に保存します。分からない商品は無投票で構いません。選んだボタンをもう一度押すと取り消せます。旧3択の「迷う」は記録を残し、無投票として扱います。preference-v1 形式のJSONで読み書きできます。商品を隠す操作やショップのブロックは投票に含めません。商品の品質ではなく、自分の第一印象を表します。</p>
   <div id="preferenceStats"></div>
   <button id="exportPreferences">好みの投票JSONを書き出す</button>
   <label for="importPreferencesFile">ミルシグなどの投票JSON</label>
@@ -116,28 +116,28 @@
   <div id="preferencePreview" role="status"></div>
   <button id="importPreferences" disabled>確認して好みの票を取り込む</button>
   <div id="statusPreferences" role="status"></div>
-  <p class="hint">同じ商品は新しい日時の票を保存し、同日時の食い違いは既存票を保持します。初版は投票の記録と入出力に対応します。投票は自動非表示判定に使われません。将来の個人向け推薦に備え、JSONを保存できます。</p>
+  <p class="hint">同じ商品は新しい日時の票を保存し、同じ日時の票が食い違っている場合は、すでにある票を残します。このバージョンでは、投票の記録とJSONの書き出し・取り込みができます。投票は、商品を自動で非表示にする判定には使いません。将来のあなた向けのおすすめに備えて、JSONで保存しておけます。</p>
 
   </section>
   <section id="viewAdvanced" hidden>
   <h2>AIを使って判定する（任意）</h2>
-  <p>標準の一覧整理だけなら設定不要です。AI連携は既存の判定サービスを利用するもので、投票の学習は行いません。</p>
+  <p>標準の一覧整理だけなら設定不要です。AI連携を使うと、外部の判定サービスに商品情報を送ります。投票の学習はしません。</p>
   <label class="inline"><input type="radio" name="mode" value="heuristic"> ルールのみ（無料・即時・オフライン）</label>
   <label class="inline"><input type="radio" name="mode" value="hybrid"> ルール優先＋補助モデル（要確認のみをモデルに送信・既定）</label>
-  <label class="inline"><input type="radio" name="mode" value="model"> モデル優先・全件判定（表示候補の全件を設定したモデルに送信。内容ルールの強制非表示なし）</label>
-  <label class="inline"><input type="radio" name="mode" value="llm"> 従来互換・ルール優先＋全未確定判定（旧LLMモード）</label>
-  <p class="hint">ショップ非表示と個別の表示例外はどのモードでも有効です。既に非表示と決まったショップはモデル送信を省きます。</p>
+  <label class="inline"><input type="radio" name="mode" value="model"> モデル優先・全件判定（表示候補の全件を設定したモデルに送信。ルールによる強制的な非表示はありません）</label>
+  <label class="inline"><input type="radio" name="mode" value="llm"> 旧方式（ルール優先＋未確定のものはすべてモデルへ）</label>
+  <p class="hint">ショップの非表示と、1件ずつ表示に戻した商品は、どのモードでも有効です。既に非表示と決まったショップはモデルへの送信を省きます。</p>
 
   <h2>利用する判定サービス</h2>
-  <p class="hint">外部モデルを使う場合は、接続するHTTPSホストだけをブラウザーで許可します。HTTPはこのPCのlocalhost・127.0.0.1のみ。ルールのみの場合は外部通信しません。</p>
+  <p class="hint">外部モデルを使う場合は、接続先のHTTPSホストだけをブラウザーに許可します。HTTPはこのPCのlocalhostと127.0.0.1だけです。ルールのみの場合は外部通信しません。</p>
   <label class="inline"><input type="radio" name="backend" value="jev"> Jev（TypeSafeのオンライン判定サービス）</label>
-  <label class="inline"><input type="radio" name="backend" value="laya"> Laya（既に用意したPC内の判定モデル）</label>
+  <label class="inline"><input type="radio" name="backend" value="laya"> Laya（PC内で動かす判定モデル）</label>
   <label class="inline"><input type="radio" name="backend" value="chat"> その他の対応API（上級者向け）</label>
-  <div class="hint">モデル連携は任意です。結果は推定であり、非表示が正しいことを保証するものではありません。</div>
+  <div class="hint">モデル連携は任意です。判定の結果はあくまで推定で、非表示が正しいとは限りません。</div>
 
   <div class="hint" id="credentialStatus" role="status">認証情報を確認しています。</div>
   <button type="button" id="credentialReset" hidden>認証情報の保存を初期化</button>
-  <p class="hint">モデル通信を有効にすると、表示中の商品のID・タイトル・ショップ・価格・カテゴリ・一覧内の集計情報を、設定した接続先に送信します。投票のJSONは送信しません。判定モデルは任意で、利用料金とキーの管理は利用者ご自身で行ってください。</p>
+  <p class="hint">モデル通信を有効にすると、表示中の商品のID・タイトル・ショップ・価格・カテゴリ・一覧の中での件数を、設定した接続先に送信します。投票のJSONは送信しません。モデルを使うかどうかは任意です。利用料金とキーの管理はご自身でお願いします。</p>
   <section id="backendJev">
   <h2>Jev（TypeSafe）</h2>
   <label for="jevBaseUrl">Base URL</label>
@@ -146,7 +146,7 @@
   <input type="text" id="jevModel" placeholder="jev-latest">
   <label for="jevApiKey">APIキー</label>
   <input type="password" id="jevApiKey" autocomplete="off" placeholder="TypeSafeのキー">
-  <div class="hint">キーは <code>console.typesafe.ai/keys</code> で発行できます。APIキーはこのPCのブラウザープロファイルに暗号化保存され、同期されません。端末・プロファイル自体が侵害された場合まで防ぐ方式ではありません。外部サービスの利用料金は各提供者の案内をご確認ください。</div>
+  <div class="hint">キーは <code>console.typesafe.ai/keys</code> で発行できます。APIキーはこのPCのブラウザープロファイルに暗号化保存され、同期されません。端末やプロファイルそのものが乗っ取られた場合までは防げません。外部サービスの利用料金は各提供者の案内をご確認ください。</div>
   <div>
     <button id="testJev">Jev 接続テスト</button>
   </div>
@@ -155,7 +155,7 @@
   </section>
   <section id="backendLaya" hidden>
   <h2>Laya（ローカル・実験的）</h2>
-  <div class="warnbox">任意のローカルモデル連携です。判定結果は推定であり、モデルは同梱されません。正確性を確認してから利用してください。</div>
+  <div class="warnbox">ローカルモデルとの連携（任意）です。判定の結果はあくまで推定で、モデルは同梱されません。正確性を確認してから利用してください。</div>
   <label for="layaBaseUrl">Base URL</label>
   <input type="text" id="layaBaseUrl" placeholder="http://127.0.0.1:8000/v1">
   <div class="hint">PC上で <code>laya-serve</code> を起動しておく必要があります（<code>LAYA_DEVICE=cpu LAYA_HOST=127.0.0.1 LAYA_PRELOAD=1 USE_TF=0</code>）。初回はモデルのダウンロード（約1.6GB・約6分）とサーバー起動に時間がかかります。</div>
@@ -170,7 +170,7 @@
   </section>
   <section id="backendChat" hidden>
   <h2>OpenAI互換API</h2>
-  <p class="hint">Chat Completions 形式（<code>POST {baseUrl}/chat/completions</code>）のエンドポイント。確信度を返さないため、自動非表示の確信度しきい値は適用されません。</p>
+  <p class="hint">Chat Completions 形式（<code>POST {baseUrl}/chat/completions</code>）のエンドポイント。確信度を返さないので、確信度による自動非表示は使いません。</p>
   <label for="llmBaseUrl">Base URL</label>
   <input type="text" id="llmBaseUrl" placeholder="https://api.sakana.ai/v1">
   <div class="hint">使用するサービスのBase URLを設定してください。HTTPはlocalhostまたは127.0.0.1のみ利用できます。</div>
@@ -187,15 +187,15 @@
 
   </section>
   <h2>モデルの非表示条件</h2>
-  <label for="modelHidePolicy">一般モデルの判定</label>
+  <label for="modelHidePolicy">モデルの判定</label>
   <select id="modelHidePolicy">
     <option value="review">非表示候補は要確認にする（既定）</option>
     <option value="threshold">確信度のしきい値で自動非表示（試験・手動選択）</option>
-    <option value="legacy-chat">Chatの確信度なし判定も非表示（従来互換・手動選択）</option>
+    <option value="legacy-chat">Chatの確信度なし判定も非表示（旧方式・手動で選択）</option>
   </select>
   <label for="autoHideConfidence">試験用確信度：<span id="autoHideConfidenceVal">0.70</span></label>
   <input type="range" id="autoHideConfidence" min="0.5" max="0.95" step="0.05" value="0.7">
-  <div class="hint">一般モデルの確信度は未較正です。しきい値を選んだ場合だけ適用し、不明・低確信度は要確認にします。</div>
+  <div class="hint">モデルの確信度はまだ調整されていないため、しきい値を選んだ場合にだけ使います。確信度が不明・低いものは要確認にします。</div>
 
   <h2>判定結果のキャッシュ期間</h2>
   <label for="cacheTtlHours">キャッシュの有効期間</label>

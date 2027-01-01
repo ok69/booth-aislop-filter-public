@@ -202,7 +202,7 @@
   function sendManual(action) {
     chrome.runtime.sendMessage(Object.assign({ type: "manualAction" }, action), function (resp) {
       if (!resp || !resp.ok) {
-        lastModelError = "手動設定の保存に失敗しました";
+        lastModelError = "手動設定の保存に失敗しました。";
         renderPanel();
       }
     });
@@ -409,7 +409,7 @@
     shopBtn.className = "booth-slop-hide-btn";
     shopBtn.textContent = "このショップを隠す";
     shopBtn.disabled = !item.data.shopKey;
-    if (shopBtn.disabled) shopBtn.title = "ショップの識別子が取得できません";
+    if (shopBtn.disabled) shopBtn.title = "ショップの情報が取得できません";
     shopBtn.addEventListener("click", function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
@@ -515,7 +515,7 @@
       item.heuristicVerdict = v.verdict;
       item.heuristicReasons = v.reasons || [];
       item.burst = Boolean(settings.rules.r6 && occupancy.isSuppressed(item.data.shopKey));
-      item.burstReasons = item.burst ? ["R6 一覧の占有（検出時）：同一ショップが直近60商品以内に" + occupancy.triggerCount(item.data.shopKey) + "件"] : [];
+      item.burstReasons = item.burst ? ["R6 同じショップの連投：直近60商品以内に" + occupancy.triggerCount(item.data.shopKey) + "件"] : [];
       refreshItem(item);
     });
   }
@@ -613,7 +613,7 @@
     rejudgeWaiting=true;resetModels();processPage(false,true);
     chrome.runtime.sendMessage({type:"clearCache"},function(resp){
       rejudgeWaiting=false;
-      if(!resp||!resp.ok){lastModelError="キャッシュを削除できませんでした";renderPanel();return;}
+      if(!resp||!resp.ok){lastModelError="キャッシュを削除できませんでした。";renderPanel();return;}
       modelFenceError=false;
       if(resp.revision){ownClearRevisions.add(resp.revision);if(ownClearRevisions.size>32)ownClearRevisions.delete(ownClearRevisions.values().next().value);}
       processPage(true,true);
@@ -709,7 +709,7 @@
         chrome.runtime.sendMessage({type:"invalidateModelFlights"},function(resp){
           modelFencePending--;
           modelFenceError=!resp||!resp.ok;
-          if(modelFenceError){lastModelError="モデル判定の停止を確認できませんでした。再判定してください。";renderPanel();return;}
+          if(modelFenceError){lastModelError="モデル判定を止められたか確認できませんでした。再判定してください。";renderPanel();return;}
           if(settings.enabled)processPage(true,true);
         });
       }
@@ -738,7 +738,7 @@
     if (settings.backend === "jev") return "Jev";
     if (settings.backend === "laya") return "Laya（ローカル）";
     if (settings.backend === "chat") return "LLM";
-    return "ヒューリスティック";
+    return "ルールのみ";
   }
 
   function ensurePanel() {
@@ -847,7 +847,7 @@
               '<div class="booth-slop-row">' +
               '<a href="https://booth.pm/ja/items/' + item.data.id + '" target="_blank" rel="noopener">' + title + "</a>" +
               reason +
-              '<button class="booth-slop-btn" data-act="unhide" data-id="' + item.data.id + '">表示する</button>' +
+              '<button class="booth-slop-btn" data-act="unhide" data-id="' + item.data.id + '">戻す</button>' +
               (item.data.shopKey ? ' <button class="booth-slop-btn" data-act="blockShop" data-id="' + escAttr(item.data.id) + '">このショップを隠す</button>' : '') +
               '<div class="booth-slop-preference" role="group" aria-label="この商品への好み">' + PREFERENCE_CHOICES.map(function (pair) {
                 return '<button class="booth-slop-vote" data-act="vote" data-id="' + escAttr(item.data.id) + '" data-choice="' + pair[0] + '" aria-label="' + escAttr(pair[2]) + '" title="' + escAttr(pair[2]+"（再クリックで取り消し）") + '" aria-pressed="' + String((preferenceVotes[item.data.id] || {}).choice === pair[0]) + '">' + pair[1] + '</button>';
@@ -860,7 +860,7 @@
     }
     var modeNote = settings.mode === "heuristic" || (!modelConfigured&&!credentialError&&!modelAuthorizationFailed)
       ? "（基本の一覧整理）"
-      : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelAuthorizationFailed ? "：認証エラー（ルール判定中）" : modelConfigured ? "" : credentialError ? "：認証情報を確認（ルール判定中）" : "：未設定（ルール判定中）") + "）";
+      : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelAuthorizationFailed ? "：認証エラー（ルール判定を使っています）" : modelConfigured ? "" : credentialError ? "：認証情報を確認（ルール判定を使っています）" : "：未設定（ルール判定を使っています）") + "）";
     var blockedCount = Object.keys(blockedShopKeys).length;
     panel.innerHTML =
       '<div class="booth-slop-head"><span>ミルシグ for BOOTH</span>' +
@@ -868,7 +868,7 @@
       '<div class="booth-slop-sub">' +
       c.total + "件中 " + c.hidden + "件非表示・" + c.borderline + "件要確認" + modeNote +
       (blockedCount ? "・ブロック中のショップ " + blockedCount + "件" : "") +
-      (Object.keys(blockedShops).length ? "・旧表示名の登録 " + Object.keys(blockedShops).length + "件（未適用・設定で確認）" : "") +
+      (Object.keys(blockedShops).length ? "・旧表示名の登録 " + Object.keys(blockedShops).length + "件（使っていません・設定で確認）" : "") +
       (lastModelError
         ? '<br><span class="booth-slop-err">' + lastModelError.replace(/</g, "&lt;") + "</span>" +
           ' <button class="booth-slop-btn" data-act="dismissError">閉じる</button>'
@@ -886,7 +886,7 @@
         ? ' <button class="booth-slop-btn" data-act="rejudge">モデルで再判定</button>'
         : "") +
       (userShown.size
-        ? ' <button class="booth-slop-btn" data-act="clearShown">復元をすべて取り消す（' + userShown.size + "件）</button>"
+        ? ' <button class="booth-slop-btn" data-act="clearShown">戻したものをすべて取り消す（' + userShown.size + "件）</button>"
         : "") +
       listHtml;
     bindPanel(panel);

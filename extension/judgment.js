@@ -10,7 +10,7 @@
     return ["heuristic","hybrid","llm","model"].indexOf(settings.mode) >= 0 ? settings.mode : "heuristic";
   }
   function modeLabel(mode) {
-    return ({heuristic:"ルールのみ",hybrid:"ルール優先＋補助モデル",llm:"従来互換・ルール優先＋全未確定",model:"モデル優先・全件",personal:"ルールのみ"})[mode] || "ルールのみ";
+    return ({heuristic:"ルールのみ",hybrid:"ルール優先＋補助モデル",llm:"旧方式・ルール優先＋未確定はモデルへ",model:"モデル優先・全件",personal:"ルールのみ"})[mode] || "ルールのみ";
   }
   function result(verdict, source, reasons) {
     return {verdict:verdict,source:source,reasons:reasons || []};
@@ -46,7 +46,7 @@
     var allow = x.modelHidePolicy === "threshold" ? m.gated && valid && m.confidence >= threshold
       : x.modelHidePolicy === "legacy-chat" && m.gated === false;
     if (allow) return result("hidden","model",[m.reason || "モデル判定"]);
-    return result("borderline","model",[(m.reason || "モデル判定") + "（自動非表示の条件を満たさないため要確認）"]);
+    return result("borderline","model",[(m.reason || "モデル判定") + "（自動で非表示にする条件に合わないため要確認）"]);
   }
   function resolveDisplay(x) {
     if(x.mode==="personal")x=Object.assign({},x,{mode:"heuristic",modelConfigured:false});

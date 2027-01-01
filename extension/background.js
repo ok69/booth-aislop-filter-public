@@ -645,13 +645,13 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       var s=results[0],local=results[1],backend=s.backend||"jev",cfg;
       if(s.enabled===false)return staleModel();
       // Prior experimental personal configurations remain saved, but this release never uses them.
-      if(s.mode==="personal"||s.mode==="heuristic"||(backend==="laya"&&/^booth-personal-[a-f0-9]{12}$/.test(s.layaModel||"")))return {verdicts:[],error:"ルール判定のみを使用しています"};
+      if(s.mode==="personal"||s.mode==="heuristic"||(backend==="laya"&&/^booth-personal-[a-f0-9]{12}$/.test(s.layaModel||"")))return {verdicts:[],error:"ルール判定のみを使用しています。"};
       if(backend==="jev")cfg={kind:"systemone",label:"Jev",baseUrl:s.jevBaseUrl,model:s.jevModel,apiKey:local.jevApiKey};
       else if(backend==="laya")cfg={kind:"systemone",label:"Laya",baseUrl:s.layaBaseUrl,model:s.layaModel,apiKey:""};
       else if(backend==="chat")cfg={kind:"chat",label:"LLM",baseUrl:s.llmBaseUrl,model:s.llmModel,apiKey:local.llmApiKey};
-      else return {verdicts:[],error:"判定バックエンドが未設定です（設定ページで選択してください）"};
+      else return {verdicts:[],error:"判定に使うモデルが未設定です（設定ページで選んでください）"};
       if(!cfg.baseUrl||!cfg.model||(cfg.kind!=="systemone"&&!cfg.apiKey)||(backend==="jev"&&!cfg.apiKey))
-        return {verdicts:[],error:cfg.label+"未設定（設定ページで base URL・モデル・APIキーを入力してください）"};
+        return {verdicts:[],error:cfg.label+"が未設定です（設定ページで base URL・モデル・APIキーを入力してください）"};
       return endpointAllowed(cfg.baseUrl).then(function(allowed){
       if(epoch!==cacheEpoch)return staleModel();
       if(!allowed)return {verdicts:[],error:"接続先が許可されていません。設定ページから許可してください。"};
