@@ -26,6 +26,7 @@
   .rules { border: 1px solid #e4e4e7; border-radius: 8px; padding: 4px 12px 12px; }
   .rules label { font-weight: 400; }
   #mirusig-profile-options textarea{display:block;width:100%;box-sizing:border-box;min-height:100px;padding:8px;font:inherit;font-size:16px;border:1px solid #888;border-radius:6px}
+  #preferenceAiPrompt:not([hidden]){display:block;width:100%;box-sizing:border-box;min-height:120px;padding:8px;font:inherit;font-size:16px;border:1px solid #888;border-radius:6px}
   #mirusig-profile-options .mirusig-profile-actions{display:flex;gap:6px;flex-wrap:wrap}
   #mirusig-profile-options button{min-height:48px}
   [hidden] { display:none !important; }
@@ -37,7 +38,7 @@
 </style>
 </head>
 <body>
-  <h1>ミルシグ for BOOTH — 設定（v0.3.0）</h1>
+  <h1>ミルシグ for BOOTH — 設定（v0.3.2）</h1>
   <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
   <nav class="settings-nav" aria-label="設定の種類">
@@ -116,7 +117,13 @@
   <div id="preferencePreview" role="status"></div>
   <button id="importPreferences" disabled>確認して好みの票を取り込む</button>
   <div id="statusPreferences" role="status"></div>
-  <p class="hint">同じ商品は新しい日時の票を保存し、同じ日時の票が食い違っている場合は、すでにある票を残します。このバージョンでは、投票の記録とJSONの書き出し・取り込みができます。投票は、商品を自動で非表示にする判定には使いません。将来のあなた向けのおすすめに備えて、JSONで保存しておけます。</p>
+  <p class="hint">同じ商品は新しい日時の票を保存し、同じ日時の票が食い違っている場合は、すでにある票を残します。投票だけで表示内容は変わりません。</p>
+  <h2>投票を使って自分好みのルールを作る</h2>
+  <p>投票JSONを書き出し、下の依頼文と一緒に普段使っているAIに渡してください。AIが作ったプロファイルJSONを「基本」のプロファイル管理から確認して取り込むと、一覧表示に反映できます。</p>
+  <button id="copyPreferencePrompt" type="button">AIへの調整依頼文をコピー</button>
+  <p class="hint">依頼文には現在のプロファイル設定を含めます。投票JSON・APIキーは含みません。AIへの送信はご自身の操作で行います。</p>
+  <textarea id="preferenceAiPrompt" aria-label="AIへの調整依頼文" rows="8" readonly hidden></textarea>
+  <div id="statusPreferencePrompt" role="status"></div>
 
   </section>
   <section id="viewAdvanced" hidden>

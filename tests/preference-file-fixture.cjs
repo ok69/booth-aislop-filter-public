@@ -18,6 +18,8 @@ function file(doc){const d=new DataTransfer();d.items.add(new File([JSON.stringi
  el("importPreferences").click();await pause();
  check("explicit import stores only preference, no model request",messages.length===1&&messages[0].action==="importPreferences"&&votes["1"].choice==="show",messages.map(x=>x.action));
  check("count displayed after import",el("preferenceStats").textContent.includes("1"),el("preferenceStats").textContent);
+ const beforePrompt=messages.length;const helper=el("copyPreferencePrompt");check("preference consultation control is available",!!helper,true);
+ if(helper){helper.click();await until(()=>el("preferenceAiPrompt")?.value.includes("preference-v1"));const prompt=el("preferenceAiPrompt").value;check("separate vote file and current profile in local consultation prompt",prompt.includes("mirusig-filter-profile-v1")&&prompt.includes("無投票")&&!prompt.includes("Fixture")&&messages.length===beforePrompt&&downloads.length===0,prompt.slice(0,100));check("prompt preview is readonly, no automatic import",el("preferenceAiPrompt").readOnly&&votes["1"].choice==="show",el("preferenceAiPrompt").readOnly);}
  el("exportPreferences").click();await pause();const doc=JSON.parse(await downloads[0].text());check("export matches preference-v1",doc.version==="preference-v1"&&doc.votes.length===1&&doc.votes[0].source==="explicit-preference",doc.version);
  file({version:"preference-v1",votes:[{...v,source:"shop-block"}]});await pause();
  check("invalid source blocks confirm",el("importPreferences").disabled&&messages.length===1,messages.length);

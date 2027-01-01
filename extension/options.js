@@ -431,5 +431,16 @@
   }
   function base(){const rules={};for(const k of ["r1","r2","r3","r4","r5","r6","r7"])rules[k]=document.getElementById("rule-"+k).checked;return P.validate({schema:P.SCHEMA,name:"自分用",rules,r6Threshold:Number(document.getElementById("r6Threshold").value),borderlineBehavior:document.getElementById("borderlineBehavior").value});}
   const ui=BoothFilterProfileUI.mount(host,{read,mutate,base});
+  const promptButton=document.getElementById("copyPreferencePrompt"),promptText=document.getElementById("preferenceAiPrompt"),promptStatus=document.getElementById("statusPreferencePrompt");
+  if(promptButton&&promptText&&promptStatus)promptButton.addEventListener("click",async()=>{
+    promptButton.disabled=true;promptStatus.textContent="";
+    try{
+      const current=await read(),doc=P.active(current)||base();
+      promptText.value=P.preferencePrompt(doc);promptText.hidden=false;
+      try{await navigator.clipboard.writeText(promptText.value);promptStatus.textContent="依頼文をコピーしました。書き出した投票JSONと一緒にAIへ渡してください。";}
+      catch(_){promptText.focus();promptText.select();promptStatus.textContent="選択された依頼文をコピーし、書き出した投票JSONと一緒にAIへ渡してください。";}
+    }catch(e){promptText.value="";promptText.hidden=true;promptStatus.textContent=e.message||"依頼文を作れませんでした。";}
+    finally{promptButton.disabled=false;}
+  });
   chrome.storage.onChanged?.addListener((changes,area)=>{if(area==="local"&&changes[P.KEY])ui.refresh(changes[P.KEY].newValue);});
 })();
