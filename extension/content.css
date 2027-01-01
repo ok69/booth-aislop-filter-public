@@ -1,5 +1,5 @@
-/* BOOTH AISLOPフィルター — content styles (booth-slop-* namespace) */
-#booth-slop-panel {
+/* ミルシグ for BOOTH — content styles (mirusig-list-* namespace) */
+#mirusig-list-panel {
   position: static;
   z-index: auto;
   width: auto;
@@ -14,7 +14,7 @@
   line-height: 1.5;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
 }
-#booth-slop-panel .booth-slop-head {
+#mirusig-list-panel .mirusig-list-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -22,12 +22,12 @@
   font-weight: 700;
   font-size: 14px;
 }
-#booth-slop-panel .booth-slop-sub {
+#mirusig-list-panel .mirusig-list-sub {
   color: #d4d4d8;
   margin: 6px 0 8px;
   font-size: 12px;
 }
-#booth-slop-panel .booth-slop-btn {
+#mirusig-list-panel .mirusig-list-btn {
   background: #27272a;
   color: #fafafa;
   border: 1px solid #52525b;
@@ -37,10 +37,10 @@
   cursor: pointer;
   white-space: nowrap;
 }
-#booth-slop-panel .booth-slop-btn:hover {
+#mirusig-list-panel .mirusig-list-btn:hover {
   background: #3f3f46;
 }
-#booth-slop-panel .booth-slop-list {
+#mirusig-list-panel .mirusig-list-list {
   max-height: 300px;
   overflow-y: auto;
   margin-top: 10px;
@@ -50,20 +50,20 @@
   flex-direction: column;
   gap: 10px;
 }
-#booth-slop-panel .booth-slop-row a {
+#mirusig-list-panel .mirusig-list-row a {
   color: #93c5fd;
   text-decoration: none;
   font-size: 12px;
 }
-#booth-slop-panel .booth-slop-row a:hover {
+#mirusig-list-panel .mirusig-list-row a:hover {
   text-decoration: underline;
 }
-#booth-slop-panel .booth-slop-why {
+#mirusig-list-panel .mirusig-list-why {
   color: #fca5a5;
   font-size: 11px;
   margin: 2px 0 4px;
 }
-.booth-slop-badge {
+.mirusig-list-badge {
   display: inline-block;
   margin-left: 6px;
   background: #fef3c7;
@@ -75,21 +75,21 @@
   font-weight: 700;
   vertical-align: middle;
 }
-#booth-slop-panel .booth-slop-err {
+#mirusig-list-panel .mirusig-list-err {
   color: #fca5a5;
 }
 
 /* v0.2: collapsed hide row. The card stays in the grid as a 1-line bar
    (reason + restore) instead of disappearing, so the scroll position does
    not jump when items are hidden progressively. */
-li.item-card.booth-slop-collapsed {
+li.item-card.mirusig-list-collapsed {
   height: auto !important;
   min-height: 0 !important;
 }
-li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
+li.item-card.mirusig-list-collapsed > *:not(.mirusig-list-collapsed-row) {
   display: none !important;
 }
-.booth-slop-collapsed-row {
+.mirusig-list-collapsed-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -105,14 +105,14 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
   line-height: 1.4;
   color: #71717a;
 }
-.booth-slop-collapsed-label {
+.mirusig-list-collapsed-label {
   flex: 1 0 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.booth-slop-collapsed-row .booth-slop-btn {
+.mirusig-list-collapsed-row .mirusig-list-btn {
   flex: none;
   background: #fff;
   color: #18181b;
@@ -123,7 +123,7 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
   cursor: pointer;
   white-space: nowrap;
 }
-.booth-slop-collapsed-row .booth-slop-btn:hover {
+.mirusig-list-collapsed-row .mirusig-list-btn:hover {
   background: #e4e4e7;
 }
 
@@ -132,13 +132,13 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
    while the filter is on. A collapsed card hides all its children
    except the collapsed row by the rule above, so the buttons vanish
    together with the card. */
-.booth-slop-manual {
+.mirusig-list-manual {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 4px;
 }
-.booth-slop-hide-btn {
+.mirusig-list-hide-btn {
   background: #fff;
   color: #52525b;
   border: 1px solid #d4d4d8;
@@ -149,22 +149,22 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
   cursor: pointer;
   white-space: nowrap;
 }
-.booth-slop-hide-btn:hover {
+.mirusig-list-hide-btn:hover {
   background: #f4f4f5;
   color: #18181b;
 }
 
 /* Explicit preference feedback: visually separate from BOOTH's own like. */
-.booth-slop-preference { display:flex; flex-wrap:wrap; gap:3px; margin:4px 0; width:100%; box-sizing:border-box; }
-.booth-slop-collapsed-row > .booth-slop-preference { flex:1 0 100%; margin:0; }
-.booth-slop-vote { font:inherit; font-size:11px; min-height:24px; color:#52525b; background:#fff; border:1px solid #d4d4d8; border-radius:5px; padding:2px 3px; cursor:pointer; white-space:nowrap; }
-.booth-slop-vote[aria-pressed="true"] { background:#fef3c7; color:#3f3f46; border-color:#a16207; font-weight:bold; }
-.booth-slop-vote:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+.mirusig-list-preference { display:flex; flex-wrap:wrap; gap:3px; margin:4px 0; width:100%; box-sizing:border-box; }
+.mirusig-list-collapsed-row > .mirusig-list-preference { flex:1 0 100%; margin:0; }
+.mirusig-list-vote { font:inherit; font-size:11px; min-height:24px; color:#52525b; background:#fff; border:1px solid #d4d4d8; border-radius:5px; padding:2px 3px; cursor:pointer; white-space:nowrap; }
+.mirusig-list-vote[aria-pressed="true"] { background:#fef3c7; color:#3f3f46; border-color:#a16207; font-weight:bold; }
+.mirusig-list-vote:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
 
 
 /* The packed catalog mode keeps both controls and archive out of the
    native BOOTH card grid and does not overlay product imagery. */
-#booth-slop-panel.booth-slop-docked {
+#mirusig-list-panel.mirusig-list-docked {
   /* Static flex items also honor z-index. Do not compete with native BOOTH menus. */
   position: static; z-index: auto; width: auto; min-width: 0; max-width: 100%;
   grid-column: 1 / -1; flex: 0 0 100%;
@@ -172,35 +172,35 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
   margin: 6px 0; padding: 8px 10px; box-sizing: border-box; box-shadow: none;
   background:#fff; color:#253342; border:1px solid #cbd5e1; border-radius:8px;
 }
-#booth-slop-hidden-section {
+#mirusig-list-hidden-section {
   width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
   grid-column: 1 / -1; flex: 0 0 100%;
   margin: 16px 0; padding: 12px;
   border: 1px solid #d4d4d8; border-radius: 8px; background: #fafafa;
   color: #18181b; font: 14px/1.5 system-ui,sans-serif;
 }
-#booth-slop-hidden-section > summary { cursor: pointer; font-weight: 650; min-height: 38px; }
-#booth-slop-hidden-section .booth-slop-archive-rows { display: grid; gap: 8px; }
-#booth-slop-hidden-section .booth-slop-archive-row { min-width:0; border-top: 1px solid #d4d4d8; padding: 8px 0; }
-#booth-slop-hidden-section .booth-slop-archive-row a { color: #1d4ed8; overflow-wrap: anywhere; }
-#booth-slop-hidden-section .booth-slop-archive-reason { margin: 3px 0; color: #52525b; overflow-wrap: anywhere; }
-#booth-slop-hidden-section .booth-slop-btn { border: 1px solid #d4d4d8; padding: 4px 10px; background:#fff; color:#18181b; border-radius:6px; cursor:pointer; }
+#mirusig-list-hidden-section > summary { cursor: pointer; font-weight: 650; min-height: 38px; }
+#mirusig-list-hidden-section .mirusig-list-archive-rows { display: grid; gap: 8px; }
+#mirusig-list-hidden-section .mirusig-list-archive-row { min-width:0; border-top: 1px solid #d4d4d8; padding: 8px 0; }
+#mirusig-list-hidden-section .mirusig-list-archive-row a { color: #1d4ed8; overflow-wrap: anywhere; }
+#mirusig-list-hidden-section .mirusig-list-archive-reason { margin: 3px 0; color: #52525b; overflow-wrap: anywhere; }
+#mirusig-list-hidden-section .mirusig-list-btn { border: 1px solid #d4d4d8; padding: 4px 10px; background:#fff; color:#18181b; border-radius:6px; cursor:pointer; }
 
-#booth-slop-panel .booth-slop-strength { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:8px 0; }
-#booth-slop-panel .booth-slop-strength .booth-slop-btn[aria-pressed="true"] { background:#1d4ed8; color:#fff; border-color:#1d4ed8; font-weight:700; }
-#booth-slop-panel .booth-slop-strength .booth-slop-btn:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+#mirusig-list-panel .mirusig-list-strength { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:8px 0; }
+#mirusig-list-panel .mirusig-list-strength .mirusig-list-btn[aria-pressed="true"] { background:#1d4ed8; color:#fff; border-color:#1d4ed8; font-weight:700; }
+#mirusig-list-panel .mirusig-list-strength .mirusig-list-btn:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
 
-#booth-slop-panel .booth-slop-profile-label {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0;min-width:0}
-#booth-slop-profile-select{max-width:100%;min-height:36px;font:inherit;overflow:hidden}
+#mirusig-list-panel .mirusig-list-profile-label {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0;min-width:0}
+#mirusig-list-profile-select{max-width:100%;min-height:36px;font:inherit;overflow:hidden}
 
-#booth-slop-panel[hidden]{display:none!important}
-#booth-slop-panel.booth-slop-docked .booth-slop-head{flex:0 1 auto;gap:6px;min-width:0}
-#booth-slop-panel.booth-slop-docked .booth-slop-sub{margin:0;color:#475569;min-width:0;overflow-wrap:anywhere}
-#booth-slop-panel.booth-slop-docked .booth-slop-strength,#booth-slop-panel.booth-slop-docked .booth-slop-profile-label{margin:0;gap:4px;min-width:0}
-#booth-slop-panel.booth-slop-docked .booth-slop-btn{min-height:30px;padding:4px 8px;background:#f8fafc;color:#253342;border-color:#cbd5e1}
-#booth-slop-panel.booth-slop-docked .booth-slop-btn:hover{background:#e2e8f0}
-#booth-slop-panel.booth-slop-docked .booth-slop-strength .booth-slop-btn[aria-pressed="true"]{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
-#booth-slop-panel.booth-slop-docked .booth-slop-list{flex:1 0 100%;min-width:0;border-color:#cbd5e1}
-#booth-slop-panel.booth-slop-docked .booth-slop-row a{color:#1d4ed8}
-#booth-slop-panel.booth-slop-docked .booth-slop-err,#booth-slop-panel.booth-slop-docked .booth-slop-why{color:#9f1239}
-#booth-slop-panel.booth-slop-docked #booth-slop-profile-select{min-height:30px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#253342;max-width:100%}
+#mirusig-list-panel[hidden]{display:none!important}
+#mirusig-list-panel.mirusig-list-docked .mirusig-list-head{flex:0 1 auto;gap:6px;min-width:0}
+#mirusig-list-panel.mirusig-list-docked .mirusig-list-sub{margin:0;color:#475569;min-width:0;overflow-wrap:anywhere}
+#mirusig-list-panel.mirusig-list-docked .mirusig-list-strength,#mirusig-list-panel.mirusig-list-docked .mirusig-list-profile-label{margin:0;gap:4px;min-width:0}
+#mirusig-list-panel.mirusig-list-docked .mirusig-list-btn{min-height:30px;padding:4px 8px;background:#f8fafc;color:#253342;border-color:#cbd5e1}
+#mirusig-list-panel.mirusig-list-docked .mirusig-list-btn:hover{background:#e2e8f0}
+#mirusig-list-panel.mirusig-list-docked .mirusig-list-strength .mirusig-list-btn[aria-pressed="true"]{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+#mirusig-list-panel.mirusig-list-docked .mirusig-list-list{flex:1 0 100%;min-width:0;border-color:#cbd5e1}
+#mirusig-list-panel.mirusig-list-docked .mirusig-list-row a{color:#1d4ed8}
+#mirusig-list-panel.mirusig-list-docked .mirusig-list-err,#mirusig-list-panel.mirusig-list-docked .mirusig-list-why{color:#9f1239}
+#mirusig-list-panel.mirusig-list-docked #mirusig-list-profile-select{min-height:30px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#253342;max-width:100%}

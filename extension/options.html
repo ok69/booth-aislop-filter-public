@@ -38,7 +38,7 @@
 </style>
 </head>
 <body>
-  <h1>ミルシグ for BOOTH — 設定（v0.3.3）</h1>
+  <h1>ミルシグ for BOOTH — 設定（v0.3.4）</h1>
   <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
   <nav class="settings-nav" aria-label="設定の種類">
@@ -132,7 +132,7 @@
   <label class="inline"><input type="radio" name="mode" value="heuristic"> ルールのみ（無料・即時・オフライン）</label>
   <label class="inline"><input type="radio" name="mode" value="hybrid"> ルール優先＋補助モデル（要確認のみをモデルに送信・既定）</label>
   <label class="inline"><input type="radio" name="mode" value="model"> モデル優先・全件判定（表示候補の全件を設定したモデルに送信。ルールによる強制的な非表示はありません）</label>
-  <label class="inline"><input type="radio" name="mode" value="llm"> 旧方式（ルール優先＋未確定のものはすべてモデルへ）</label>
+  <label class="inline"><input type="radio" name="mode" value="llm"> ルール優先＋未確定の商品はすべてモデルへ</label>
   <p class="hint">ショップの非表示と、1件ずつ表示に戻した商品は、どのモードでも有効です。既に非表示と決まったショップはモデルへの送信を省きます。</p>
 
   <h2>利用する判定モデル</h2>
@@ -209,7 +209,7 @@
   <select id="modelHidePolicy">
     <option value="review">非表示候補は要確認にする（既定）</option>
     <option value="threshold">確信度のしきい値で自動非表示（試験・手動選択）</option>
-    <option value="legacy-chat">Chatの確信度なし判定も非表示（旧方式・手動で選択）</option>
+    <option value="legacy-chat">会話型APIの非表示候補も非表示（手動で選択）</option>
   </select>
   <label for="autoHideConfidence">試験用確信度：<span id="autoHideConfidenceVal">0.70</span></label>
   <input type="range" id="autoHideConfidence" min="0.5" max="0.95" step="0.05" value="0.7">

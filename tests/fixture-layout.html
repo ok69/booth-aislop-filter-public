@@ -9,13 +9,13 @@ chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(msg,cb
 const card=document.querySelector(".item-card"),row=document.querySelector(".native-price-row"),fav=document.querySelector(".l-item-card-favorite"),originalWidth=fav.getBoundingClientRect().width;
 const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a});
 </script><script src="../extension/credential-vault.js"></script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/filter-profile.js"></script><script src="../extension/content.js"></script><script>
-(async()=>{await new Promise(r=>setTimeout(r,150));const votes=card.querySelector(".booth-slop-preference");
+(async()=>{await new Promise(r=>setTimeout(r,150));const votes=card.querySelector(".mirusig-list-preference");
 check("votes are adjacent below native price/favorite flex row",row.nextElementSibling===votes&&votes.parentElement===card,votes.parentElement.className);
 check("native favorite retains pre-extension width",fav.getBoundingClientRect().width>=originalWidth-1,[originalWidth,fav.getBoundingClientRect().width]);
 check("all vote buttons stay within the 170px card",[...votes.querySelectorAll("button")].every(b=>b.getBoundingClientRect().right<=card.getBoundingClientRect().right+1),card.getBoundingClientRect().width);
-card.querySelector(".booth-slop-hide-btn").click();await new Promise(r=>setTimeout(r,150));
-const label=card.querySelector(".booth-slop-collapsed-label");check("collapsed label has a visible full-width area",!!label&&label.getBoundingClientRect().width>=120,label?.getBoundingClientRect().width);
-check("collapsed vote and restore controls do not exceed card",[...card.querySelectorAll(".booth-slop-collapsed-row button")].every(b=>b.getBoundingClientRect().right<=card.getBoundingClientRect().right+1),true);
+card.querySelector(".mirusig-list-hide-btn").click();await new Promise(r=>setTimeout(r,150));
+const label=card.querySelector(".mirusig-list-collapsed-label");check("collapsed label has a visible full-width area",!!label&&label.getBoundingClientRect().width>=120,label?.getBoundingClientRect().width);
+check("collapsed vote and restore controls do not exceed card",[...card.querySelectorAll(".mirusig-list-collapsed-row button")].every(b=>b.getBoundingClientRect().right<=card.getBoundingClientRect().right+1),true);
 document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(t=>t.pass).length,total:tests.length,tests});
 })().catch(e=>{check("fixture exception",false,e.message);document.querySelector("#test-result").textContent=JSON.stringify({passed:tests.filter(t=>t.pass).length,total:tests.length,tests});});
 </script>

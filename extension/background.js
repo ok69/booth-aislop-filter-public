@@ -1,4 +1,4 @@
-// ミルシグ for BOOTH — background service worker (v0.2)
+// ミルシグ for BOOTH — background service worker
 // Owns all model calls (keeps API keys out of the page) and caches verdicts
 // in chrome.storage.local (24h default, per item id + backend + model +
 // cache version).
@@ -16,9 +16,9 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
 (function () {
   "use strict";
 
-  // Jev / System One question wording. Changing this requires a cache version bump.
-  var JEV_OPTIONS = ["hide", "borderline", "show"];
-  var JEV_INSTRUCTIONS =
+  // System One question wording. Changing this requires a cache version bump.
+  var SYSTEM_ONE_OPTIONS = ["hide", "borderline", "show"];
+  var SYSTEM_ONE_INSTRUCTIONS =
     "BOOTHの3Dモデル商品一覧を整理するとき、この商品に明確な反復・数量・書式の手掛かりがあるか？作品の品質、制作方法、作り手の価値を断定しない。" +
     "hide: 明確な量産パターンがある（番号以外同一タイトルでの連番シリーズ、" +
     "Vol.などの連番と48種・144PNG・96枚のような大量点数の組み合わせ、" +
@@ -26,26 +26,26 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     "borderline: 一覧整理の手掛かりがあるが判断できない（同じショップの連投で書式が完全一致、" +
     "タイトルがキーワード詰め込み気味）。" +
     "show: 表示を維持する。題材がバラバラな複数出品や、目的のはっきりした素材集はshow。";
-  var JEV_CRITERIA = {
+  var SYSTEM_ONE_CRITERIA = {
     hide: "clear browsing-organization pattern: numbered series with identical titles except a number, serial volume plus bulk counts, keyword-stuffed title, or a bulk point pack",
     borderline: "possible browsing-organization pattern: uniform template burst from one shop, or a title that looks keyword-stuffed",
     show: "keep displayed: varied subjects, a clear purpose, or a legitimate material/texture pack",
   };
 
-  var SYSTEM_PROMPT =
-    "あなたはBOOTHの3Dモデル新着の一覧整理を補助します。作品の品質、制作方法、作り手の価値を断定しないでください。" +
+  var CHAT_PROMPT =
+    "あなたはBOOTHの3Dモデル商品の一覧整理を補助します。作品の品質、制作方法、作り手の価値を断定しないでください。" +
     "タイトル・ショップ名・価格・カテゴリだけから判定してください。" +
     "非表示（hide）にするのは、明確な一覧整理の手掛かりだけです：タイトルが番号以外同一の連番シリーズ、Vol.などの連番と「48種／144PNG／96枚」のような大量点数の組み合わせ、タグを羅列しただけのキーワード詰め込みタイトル、30点以上の大量点数パック。" +
     "ショップが複数投稿しているだけ、タイトルが長いだけ、テクスチャ・素材集であるだけでは非表示にしないでください。迷ったら show にしてください。理由は観察できるタイトル・数量・反復の特徴だけを説明し、批判的な表現を避けてください。" +
     "出力はJSON配列のみ：[{\"id\": \"商品ID\", \"verdict\": \"hide\"|\"borderline\"|\"show\", \"reason\": \"短い日本語の理由\"}]。他の文章は書かないでください。";
 
   var BATCH_SIZE = 30;
-  // Cache version (v0.2.1): bump this whenever the judging questions,
+  // Cache version: bump this whenever the judging questions,
   // criteria, or response parsing change, so old entries cannot be reused
   // after the logic that produced them changed. The version is part of
   // the cache key; pruneCache drops entries written under any other
   // version. (v0.1/v0.2 wrote unversioned keys, which never match.)
-  var CACHE_VERSION = "v5";
+  var CACHE_VERSION = "v6";
   // Default cache TTL: 24 hours (v0.2.1, was 7 days). BOOTH new arrivals
   // turn over fast — two snapshots an hour apart shared only 11 of 60
   // items — so a week-old verdict is unlikely to be reused and may be
@@ -272,10 +272,10 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     items.forEach(function (it, i) {
       var q = {
         type: "choice",
-        instructions: "Item " + (i + 1) + " について判定せよ。" + JEV_INSTRUCTIONS,
-        criteria: JEV_CRITERIA,
+        instructions: "Item " + (i + 1) + " について判定せよ。" + SYSTEM_ONE_INSTRUCTIONS,
+        criteria: SYSTEM_ONE_CRITERIA,
       };
-      if (variant === 0) q.options = JEV_OPTIONS.slice();
+      if (variant === 0) q.options = SYSTEM_ONE_OPTIONS.slice();
       questions["item_" + (i + 1)] = q;
     });
     return { model: model, state: lines.join("\n"), questions: questions };
@@ -286,13 +286,13 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   // /probs/distribution, confidence falling back to probs[choice]).
   function parseSystemOneAnswer(ans) {
     if (typeof ans === "string") {
-      return JEV_OPTIONS.indexOf(ans) !== -1
+      return SYSTEM_ONE_OPTIONS.indexOf(ans) !== -1
         ? { choice: ans, probabilities: {}, confidence: null }
         : null;
     }
     if (!ans || typeof ans !== "object") return null;
     var choice = ans.choice || ans.value || ans.answer;
-    if (JEV_OPTIONS.indexOf(choice) === -1) return null;
+    if (SYSTEM_ONE_OPTIONS.indexOf(choice) === -1) return null;
     var probs = ans.probabilities || ans.probs || ans.distribution || {};
     var conf = ans.confidence;
     if (typeof conf !== "number" && probs && typeof probs[choice] === "number") {
@@ -320,7 +320,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       CALL_TIMEOUT_MS
     ).then(function (res) {
       if (!res.ok) {
-        var err=new Error("SystemOne HTTP "+res.status);
+        var err=new Error("System One HTTP "+res.status);
         err.status=res.status;
         throw err;
       }
@@ -372,7 +372,8 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       }
       var verdict = parsed.choice === "hide" ? "hidden" : parsed.choice;
       var conf = parsed.confidence;
-      var reason = label + ": " + parsed.choice +
+      var statusLabel = {hide:"非表示候補",borderline:"要確認",show:"表示"}[parsed.choice];
+      var reason = label + ": " + statusLabel +
         (typeof conf === "number" ? "（確信度" + conf.toFixed(2) + "）" : "");
       return { id: String(it.id), verdict: verdict, confidence: conf, reason: reason };
     });
@@ -404,7 +405,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
             out.push.apply(out, systemOneVerdicts(batch, r.resp, cfg.label));
           })
           .catch(function (err) {
-            console.warn("[booth-slop] " + cfg.label + " batch failed after " +
+            console.warn("[mirusig-list] " + cfg.label + " batch failed after " +
               (err.attempts || MAX_ATTEMPTS) + " attempts:", err);
             errors.push(cfg.label + " バッチ" + (bi + 1) + "/" + batches.length +
               "が失敗しました（" + (err && err.message ? err.message : err) + "）");
@@ -434,7 +435,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
   // Adapter: OpenAI-compatible chat completions; chat models report no confidence.
   function buildChatBody(model, items) {
     return {model: model, messages: [
-      {role: "system", content: SYSTEM_PROMPT},
+      {role: "system", content: CHAT_PROMPT},
       {role: "user", content: JSON.stringify(items.map(function(it) {
         return {id:it.id,title:it.title,shop:it.shop,price:it.price,category:it.category};
       }))},
@@ -455,7 +456,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       60000
     )
       .then(function (res) {
-        if (!res.ok) throw new Error("LLM HTTP " + res.status);
+        if (!res.ok) throw new Error("会話型API HTTP " + res.status);
         return res.json();
       })
       .then(function (json) {
@@ -493,7 +494,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
             });
           })
           .catch(function (err) {
-            console.warn("[booth-slop] chat batch failed:", err);
+            console.warn("[mirusig-list] chat batch failed:", err);
             errors.push(cfg.label + " バッチ" + (bi + 1) + "/" + batches.length +
               "が失敗しました（" + (err && err.message ? err.message : err) + "）");
           });
@@ -648,7 +649,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       if(s.mode==="personal"||s.mode==="heuristic"||(backend==="laya"&&/^booth-personal-[a-f0-9]{12}$/.test(s.layaModel||"")))return {verdicts:[],error:"ルール判定のみを使用しています。"};
       if(backend==="jev")cfg={kind:"systemone",label:"Jev",baseUrl:s.jevBaseUrl,model:s.jevModel,apiKey:local.jevApiKey};
       else if(backend==="laya")cfg={kind:"systemone",label:"Laya",baseUrl:s.layaBaseUrl,model:s.layaModel,apiKey:""};
-      else if(backend==="chat")cfg={kind:"chat",label:"LLM",baseUrl:s.llmBaseUrl,model:s.llmModel,apiKey:local.llmApiKey};
+      else if(backend==="chat")cfg={kind:"chat",label:"会話型API",baseUrl:s.llmBaseUrl,model:s.llmModel,apiKey:local.llmApiKey};
       else return {verdicts:[],error:"判定に使うモデルが未設定です（設定ページで選んでください）"};
       if(!cfg.baseUrl||!cfg.model||(cfg.kind!=="systemone"&&!cfg.apiKey)||(backend==="jev"&&!cfg.apiKey))
         return {verdicts:[],error:cfg.label+"が未設定です（設定ページで base URL・モデル・APIキーを入力してください）"};
@@ -716,11 +717,6 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
         return true;
       }
       if (msg.type === "judgeModel") {
-        judgeModel(msg.items || []).then(sendResponse,function(){sendResponse({verdicts:[],error:"モデルのキャッシュ処理に失敗しました"});});
-        return true;
-      }
-      if (msg.type === "judgeLLM") {
-        // v0.1 name, kept as an alias for older content scripts.
         judgeModel(msg.items || []).then(sendResponse,function(){sendResponse({verdicts:[],error:"モデルのキャッシュ処理に失敗しました"});});
         return true;
       }
@@ -793,7 +789,7 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
     registerMessages();
   }
 
-  // Exported for the Node verification harness (extension-v0.2-test/).
+  // Exported for the Node verification harness (tests/).
   // In the service worker, `module` is undefined and this is a no-op.
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
@@ -808,9 +804,9 @@ if(typeof importScripts==="function"&&typeof BoothVault==="undefined")importScri
       CACHE_VERSION: CACHE_VERSION,
       DEFAULT_CACHE_TTL_HOURS: DEFAULT_CACHE_TTL_HOURS,
       buildPageContext: batchCounts,
-      JEV_INSTRUCTIONS: JEV_INSTRUCTIONS,
-      JEV_CRITERIA: JEV_CRITERIA,
-      JEV_OPTIONS: JEV_OPTIONS,
+      SYSTEM_ONE_INSTRUCTIONS: SYSTEM_ONE_INSTRUCTIONS,
+      SYSTEM_ONE_CRITERIA: SYSTEM_ONE_CRITERIA,
+      SYSTEM_ONE_OPTIONS: SYSTEM_ONE_OPTIONS,
       BATCH_SIZE: BATCH_SIZE,
       MAX_ATTEMPTS: MAX_ATTEMPTS,
       BACKOFF_BASE_MS: BACKOFF_BASE_MS,

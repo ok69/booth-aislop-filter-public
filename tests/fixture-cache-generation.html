@@ -7,10 +7,10 @@ const first=card(1),second=card(2);
 const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const next=async()=>{for(let i=0;i<40&&!pending.length;i++)await sleep(20);return pending.shift()};
-const hidden=el=>el.classList.contains("booth-slop-hidden");const badgePresent=el=>!!el.querySelector(".booth-slop-badge");
+const hidden=el=>el.classList.contains("mirusig-list-hidden");const badgePresent=el=>!!el.querySelector(".mirusig-list-badge");
 const respond=(q,verdict)=>{if(q)q.cb({verdicts:q.m.items.map(x=>({id:x.id,verdict,confidence:.99,reason:"mock"}))})};
-const rejudge=()=>listeners.at(-1)({type:"rejudgeLLM"},{},()=>{});
-const toggle=()=>document.querySelector("#booth-slop-panel [data-act=toggle]").click();
+const rejudge=()=>listeners.at(-1)({type:"rejudgeModel"},{},()=>{});
+const toggle=()=>document.querySelector("#mirusig-list-panel [data-act=toggle]").click();
 </script><script src="../extension/credential-vault.js"></script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/filter-profile.js"></script><script src="../extension/content.js"></script><script>
 (async()=>{
  const initial=await next();

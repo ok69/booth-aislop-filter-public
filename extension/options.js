@@ -1,4 +1,4 @@
-// ミルシグ for BOOTH — options page (v0.3.0)
+// ミルシグ for BOOTH — options page
 (function () {
   "use strict";
 
@@ -225,9 +225,9 @@
     });
   });
 
-  // v0.3.0 manual hide: blocked shops + gold labels (local only).
+  // Blocked shops and manual display state (local only; not preference votes).
   // The blocked-shops list is rendered from storage; each row's 削除
-  // button unblocks that shop. Labels are the per-item gold data
+  // button unblocks that shop. Labels record per-item manual display actions
   // (manual / manual-restore / shop-block); export downloads them as
   // JSON, clear deletes them (after a confirm).
   function escHtml(s) {
@@ -278,7 +278,7 @@
   function buildLabelsExport(labels, blocked, blockedKeys) {
     return JSON.stringify({
       generated_at: new Date().toISOString(),
-      version: "0.3.0",
+      version: "mirusig-blocklist-v1",
       blockedShops: Object.keys(blocked || {}).sort(), // legacy names, not active
       blockedShopKeys: Object.keys(blockedKeys || {}).sort().map(function(key){return {key:key,name:(blockedKeys[key]||{}).name||key,ts:(blockedKeys[key]||{}).ts};}),
       labels: Object.keys(labels || {}).sort().map(function (id) {

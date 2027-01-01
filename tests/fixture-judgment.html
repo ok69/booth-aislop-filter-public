@@ -4,7 +4,7 @@ chrome.storage={onChanged:{addListener:l=>changes.push(l)},sync:{get:(d,cb)=>cb(
 chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(m,cb)=>{if(m.type==="credentialStatus"){cb({ok:true,jev:true,chat:true,personal:true});return;}if(m.type==='judgeModel')pending.push({m,cb});else if(m.type==='manualAction')listeners[0](m,{},cb);else if(m.type==='clearCache'||m.type==='invalidateModelFlights')cb({ok:true})}};
 function card(id,t,shop){let li=document.createElement('li');li.className='item-card';li.dataset.productId=id;let h=document.createElement('div');h.className='item-card__title';let a=document.createElement('span');a.className='item-card__title-anchor--multiline';a.textContent=t;h.append(a);let s=document.createElement('span');s.className='item-card__shop-name';s.textContent=shop;let link=document.createElement('a');link.className='item-card__shop-name-anchor';link.href='https://'+shop.toLowerCase()+'.booth.pm/';link.append(s);li.dataset.productBrand=shop.toLowerCase();li.append(h,link);document.querySelector('#list').append(li);return li}
 const series=[card(1,'Model 1','A'),card(2,'Model 2','A'),card(3,'Model 3','A'),card(4,'Different','A')],burst=Array.from({length:8},(_,i)=>card(10+i,'Bulk '+String.fromCharCode(65+i),'B'));
-const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a}),hidden=c=>c.classList.contains('booth-slop-hidden'),badge=c=>!!c.querySelector('.booth-slop-badge');
+const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a}),hidden=c=>c.classList.contains('mirusig-list-hidden'),badge=c=>!!c.querySelector('.mirusig-list-badge');
 </script><script src="../extension/credential-vault.js"></script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/filter-profile.js"></script><script src="../extension/content.js"></script><script>
 setTimeout(async()=>{
  check('model-only waits showing R1 product matches',series.every(x=>!hidden(x)),series.map(hidden));
@@ -13,11 +13,11 @@ setTimeout(async()=>{
  if(q)q.cb({verdicts:[{id:'1',verdict:'hidden',confidence:null,reason:'mock chat'},{id:'2',verdict:'show',confidence:null,reason:'mock chat'},{id:'3',verdict:'borderline',confidence:null,reason:'mock chat'},{id:'4',verdict:'show',confidence:null,reason:'mock chat'}]});
  check('unscored chat hide remains visible marked review',!hidden(series[0])&&badge(series[0]),[hidden(series[0]),badge(series[0])]);
  check('model show clears R1 hard hidden',!hidden(series[1])&&!badge(series[1]),[hidden(series[1]),badge(series[1])]);
- burst[0].querySelector('.booth-slop-collapsed-row button')?.click();
+ burst[0].querySelector('.mirusig-list-collapsed-row button')?.click();
  await new Promise(r=>setTimeout(r,20));
  check('shop-level suppression can restore one product without restoring rest',!hidden(burst[0])&&burst.slice(1).every(hidden),burst.map(hidden));
- document.querySelector('#booth-slop-panel [data-act=rejudge]').click();await new Promise(r=>setTimeout(r,30));
- const retry=pending.shift();if(retry)retry.cb({verdicts:[],errors:['LLM HTTP 401']});
+ document.querySelector('#mirusig-list-panel [data-act=rejudge]').click();await new Promise(r=>setTimeout(r,30));
+ const retry=pending.shift();if(retry)retry.cb({verdicts:[],errors:['会話型API HTTP 401']});
  check('authentication failure falls back to rules',series.slice(0,3).every(hidden),series.map(hidden));
  const before=pending.length;card(99,'Fresh item','C');await new Promise(r=>setTimeout(r,650));
  check('authentication failure does not launch repeated requests on new cards',pending.length===before,pending.length);

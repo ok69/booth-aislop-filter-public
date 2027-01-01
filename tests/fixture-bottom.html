@@ -7,9 +7,9 @@ chrome.storage={onChanged:{addListener:l=>watchers.push(l)},sync:{get:(d,cb)=>cb
 chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(msg,cb)=>listeners[0](msg,{},cb)};
 const card=(id,shop)=>{const li=document.createElement("li");li.className="item-card";li.dataset.productId=id;li.dataset.productBrand=shop;li.innerHTML='<span class="item-card__title-anchor--multiline">Product '+id+'</span><a class="item-card__shop-name-anchor" href="https://'+shop+'.booth.pm/"><span class="item-card__shop-name">'+shop+'</span></a>';document.getElementById("list").append(li);return li;};
 const a=card("1","alpha"),b=card("2","beta"),c=card("3","gamma"),d=card("4","delta");
-const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a}),pause=ms=>new Promise(r=>setTimeout(r,ms)),archive=()=>document.getElementById("booth-slop-hidden-section"),panel=()=>document.getElementById("booth-slop-panel");
+const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a}),pause=ms=>new Promise(r=>setTimeout(r,ms)),archive=()=>document.getElementById("mirusig-list-hidden-section"),panel=()=>document.getElementById("mirusig-list-panel");
 </script><script src="../extension/credential-vault.js"></script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/filter-profile.js"></script><script src="../extension/content.js"></script><script>
-(async()=>{await pause(150);a.querySelector(".booth-slop-hide-btn").click();await pause(100);
+(async()=>{await pause(150);a.querySelector(".mirusig-list-hide-btn").click();await pause(100);
 check("hidden card remains in native list but is removed from layout",a.parentElement===document.getElementById("list")&&getComputedStyle(a).display==="none",getComputedStyle(a).display);
 check("catalog packs visible cards into the first row",b.getBoundingClientRect().top===c.getBoundingClientRect().top&&c.getBoundingClientRect().top===d.getBoundingClientRect().top,true);
 check("archive follows native list, not inside it",archive()?.previousElementSibling===document.getElementById("list"),archive()?.previousElementSibling?.id);
@@ -18,7 +18,7 @@ check("docked toolbar does not cover catalog",getComputedStyle(panel()).position
 const originalArchive=archive();if(archive()){archive().open=true;check("full reason and restore in archive",archive().textContent.includes("手動で非表示")&&archive().querySelector('[data-act=unhide][data-id="1"]'),archive().textContent);archive().querySelector('[data-act=unhide][data-id="1"]')?.click();}
 else check("full reason and restore in archive",false,"archive missing");
 await pause(100);check("restored card keeps original position",getComputedStyle(a).display!=="none"&&a===document.getElementById("list").firstElementChild,getComputedStyle(a).display);
-a.querySelector(".booth-slop-hide-btn").click();await pause(100);const e=card("5","epsilon");await pause(600);
+a.querySelector(".mirusig-list-hide-btn").click();await pause(100);const e=card("5","epsilon");await pause(600);
 check("archive node survives zero hidden and re-hide",archive()===originalArchive,archive()===originalArchive);check("new native card appends before archive",e.parentElement===document.getElementById("list")&&archive()?.previousElementSibling===e.parentElement,archive()?.previousElementSibling?.id);
 const repl=document.createElement("ul");repl.id="list";repl.className="market-items";document.getElementById("list").replaceWith(repl);const first=card("1","alpha"),second=card("9","zeta");await pause(700);check("replacement list reanchors archive and toolbar",archive()?.previousElementSibling===repl&&panel().nextElementSibling===repl&&getComputedStyle(first).display==="none",archive()?.previousElementSibling?.id);
 document.documentElement.style.overflowAnchor="none";repl.style.gridTemplateColumns="1fr";
@@ -29,7 +29,7 @@ await new Promise(r=>chrome.runtime.sendMessage({type:"manualAction",action:"hid
 check("hiding above viewport preserves visual anchor",Math.abs(anchor.getBoundingClientRect().top-before)<=2,[before,anchor.getBoundingClientRect().top]);
 await new Promise(r=>chrome.runtime.sendMessage({type:"manualAction",action:"hide",id:"102"},r));await pause(80);
 check("consecutive hides preserve viewport",Math.abs(anchor.getBoundingClientRect().top-before)<=2,[before,anchor.getBoundingClientRect().top]);
-check("two batches remain in native catalog with one archive",repl.querySelectorAll("li.item-card").length===122&&document.querySelectorAll("#booth-slop-hidden-section").length===1,repl.querySelectorAll("li.item-card").length);
+check("two batches remain in native catalog with one archive",repl.querySelectorAll("li.item-card").length===122&&document.querySelectorAll("#mirusig-list-hidden-section").length===1,repl.querySelectorAll("li.item-card").length);
 const borderlineCard=card("990","omega");borderlineCard.querySelector('.item-card__title-anchor--multiline').textContent='衣装30点セット';await pause(600);
 const mild=panel().querySelector('[data-act=filterStrength][data-level=mild]'),standard=panel().querySelector('[data-act=filterStrength][data-level=standard]');check('three strength controls in actual top panel',panel().querySelectorAll('[data-act=filterStrength]').length===3,false);
 standard?.click();await pause(100);check('standard hides rule borderline and saves settings',sync.borderlineBehavior==='hide'&&sync.r6Threshold===8&&getComputedStyle(borderlineCard).display==='none',sync);
