@@ -30,6 +30,7 @@ assert.equal(fileFor(previous),fileFor(newScript),'Userscripts filename changed'
 await p.reload();await inject(newScript);await count(0);
 assert.equal(await p.locator('#mirusig-mobile-toolbar select[aria-label="非表示の強さ"]').inputValue(),'strong');
 assert.match(await p.locator('#mirusig-mobile-toggle').innerText(),/OFF/);
+assert.equal(await p.locator("#mirusig-mobile-version").textContent({timeout:2000}),"v"+meta(newScript,"version"));assert(await p.locator("#mirusig-mobile-version").isVisible());
 await p.locator('#mirusig-mobile-toggle').click();await count(9);console.log('PASS same script identity preserves OFF, strength and individual hide on update');
 await p.addScriptTag({content:newScript});await p.waitForTimeout(100);assert.equal(await p.locator('#mirusig-mobile-toolbar').count(),1);console.log('PASS one toolbar after duplicate injection');
 assert.equal(await p.locator('#mirusig-mobile-hidden img').count(),0);assert.equal(imageRequests,0);console.log('PASS closed hidden list neither renders nor fetches secondary thumbnails');
@@ -40,6 +41,6 @@ assert.equal(await p.locator('#mirusig-mobile-hidden img[src*="evil.invalid"],#m
 assert.equal(unexpected,0);console.log('PASS original product CDN URL, missing/wrong-host/wrong-item images do not fetch');
 assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));console.log('PASS 320px hidden list fits screen');
 await p.locator('#mirusig-mobile-hidden button[data-restore="101"]').click();await count(8);assert.equal(await p.locator('#mirusig-mobile-hidden img[src*="/i/101/"]').count(),0);assert.equal(await p.locator('li[data-product-id="101"]').evaluate(e=>e.classList.contains('mirusig-mobile-hidden')),false);console.log('PASS thumbnail removal and original card restoration');
-assert.equal(meta(newScript,'version'),'0.1.4');assert.match(meta(newScript,'updateURL'),/\/mobile-trial\/mobile\/mirusig-mobile\.user\.js$/);assert.equal(meta(newScript,'updateURL'),meta(newScript,'downloadURL'));console.log('PASS versioned stable update metadata');
+assert.equal(meta(newScript,'version'),'0.1.5');assert.match(meta(newScript,'updateURL'),/\/mobile-trial\/mobile\/mirusig-mobile\.user\.js$/);assert.equal(meta(newScript,'updateURL'),meta(newScript,'downloadURL'));console.log('PASS versioned stable update metadata');
 }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
