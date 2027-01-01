@@ -9,7 +9,7 @@ const fixtureSync={mode:'llm',backend:'laya',layaModel:'booth-personal-012345678
 const fixtureLocal={manualLabels:{'1':{verdict:'show',source:'manual-restore'}},blockedShops:{A:1},blockedShopKeys:{"b.booth.pm":{name:"B",ts:2}}};
 let syncWrites=0;
 chrome.storage={onChanged:{addListener(){}},sync:{get:(d,cb)=>cb({...d,...fixtureSync}),set:(v,cb)=>{syncWrites++;Object.assign(fixtureSync,v);cb?.()}},local:{get:(d,cb)=>cb({...d,...fixtureLocal}),set:(v,cb)=>{Object.assign(fixtureLocal,v);cb?.()}}};
-const fixtureCredentials={jevApiKey:'',llmApiKey:'',preferenceToken:''};chrome.runtime={sendMessage(m,cb){if(m.type==='credentialEditor'){cb({ok:true,credentials:{...fixtureCredentials}});return;}if(m.type==='credentialSave'){Object.assign(fixtureCredentials,m.credentials);if(m.config){syncWrites++;Object.assign(fixtureSync,m.config);}cb({ok:true});return;}throw Error('external or manual request unexpected')}};
+const fixtureCredentials={jevApiKey:'',llmApiKey:'',preferenceToken:''};chrome.runtime={sendMessage(m,cb){if(m.type==='credentialEditor'){cb({ok:true,credentials:{...fixtureCredentials}});return;}if(m.type==='credentialSave'){Object.assign(fixtureCredentials,m.credentials);if(m.config){syncWrites++;Object.assign(fixtureSync,m.config);}cb({ok:true});return;}if(m.type==='testChat'){window.replyChat=cb;return;}throw Error('external or manual request unexpected')}};
 </script>`;
   const checks = `
 <pre id="test-result">pending</pre><script>
@@ -55,7 +55,37 @@ el('jevBaseUrl').value='https://fixture.invalid/v2';el('jevBaseUrl').dispatchEve
 check('same origin path retains key',el('jevApiKey').value==='synthetic-only',true);
 el('jevBaseUrl').value='https://fixture.invalid:8443/v1';el('jevBaseUrl').dispatchEvent(new Event('input'));
 check('port change clears key and requests reentry',!el('jevApiKey').value&&el('credentialStatus').textContent.includes('再入力'),true);
-document.getElementById('test-result').textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});
+
+el('layaBaseUrl').value='https://remote.invalid/v1';el('layaBaseUrl').dispatchEvent(new Event('input'));
+check('remote Laya destination explicit',el('layaDestination')?.textContent.includes('外部')&&el('layaDestination').textContent.includes('https://remote.invalid'),true);
+check('chat probe clearly limited to model list',el('testChat').textContent.includes('一覧'),el('testChat').textContent);
+(async()=>{
+ permissionAllowed=true;
+ el('llmApiKey').value='synthetic-chat';el('llmApiKey').dispatchEvent(new Event('input'));
+ el('llmModel').value='old';el('testChat').click();
+ el('llmModel').value='new';el('llmModel').dispatchEvent(new Event('input'));
+ window.replyChat({ok:true,models:['old'],listed:true});
+ check('late response cannot validate edited model',!el('statusChat').textContent,el('statusChat').textContent);
+ el('testChat').click();window.replyChat({ok:true,models:['old'],listed:false});
+ check('missing model does not prove failed inference',el('statusChat').textContent.includes('一覧にありません')&&el('statusChat').textContent.includes('判定は未確認'),el('statusChat').textContent);
+ el('llmBaseUrl').value='https://next.invalid/';el('llmBaseUrl').dispatchEvent(new Event('input'));
+ check('host change clears old result',!el('statusChat').textContent,el('statusChat').textContent);
+ const P=BoothFilterProfile, host=el('mirusig-profile-options'), input=host.querySelector('textarea');
+ const click=async doc=>{input.value=JSON.stringify(doc);host.querySelector('[data-profile-action=save]').click();await new Promise(r=>setTimeout(r,20));};
+ const original=P.validate({schema:P.SCHEMA,name:'my profile',r6Threshold:4,excludeKeywords:['test'],rules:{r1:false}});
+ let prompts=[],accept=false;window.confirm=s=>{prompts.push(s);return accept;};
+ await click(original);
+ check('complete new profile saved directly',prompts.length===0&&P.active(fixtureLocal[P.KEY])?.r6Threshold===4,true);
+ const before=JSON.stringify(fixtureLocal[P.KEY]), partial={schema:P.SCHEMA,name:original.name};
+ await click(partial);
+ check('cancel preserves same-name profile and active selection',JSON.stringify(fixtureLocal[P.KEY])===before&&prompts.length===1,prompts);
+ check('preview lists defaults and removed criteria',prompts[0]?.includes('4 → 8')&&prompts[0]?.includes('R1')&&prompts[0]?.includes('除外語')&&prompts[0]?.includes('省略'),prompts);
+ await click({...partial,name:'partial new'});
+ check('incomplete new profile requires confirmation',prompts.length===2&&JSON.stringify(fixtureLocal[P.KEY])===before,true);
+ accept=true;await click(partial);
+ check('confirmed update applies normalized defaults',prompts.length===3&&P.active(fixtureLocal[P.KEY])?.r6Threshold===8,true);
+})().catch(e=>check('profile exception',false,e.message)).finally(()=>{
+document.getElementById('test-result').textContent=JSON.stringify({passed:tests.filter(x=>x.pass).length,total:tests.length,tests});});
 </script>`;
   return html.replace('<body>','<body>'+setup)
     .replace('src="endpoint-access.js"','src="../extension/endpoint-access.js"').replace('src="judgment.js"','src="../extension/judgment.js"')

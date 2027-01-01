@@ -123,3 +123,23 @@ test("loopback: first batch survives 401 and subsequent sends stop",async t=>{
   A.equal(a.calls.length,2);A.equal(r.verdicts.length,1);
   A.equal(r.verdicts[0].id,"1");A.match(r.errors[0],/401/);
 });
+
+test("chat probe checks the whole model list without inference",async t=>{
+  const a=await endpoint(t),h=worker(a.origin);
+  const probe=()=>h.send({type:"testChat",model:"wanted",baseUrl:a.origin+"/v1",keyOrigin:a.origin,apiKey:"synthetic-A"});
+  a.replies.push({data:[...Array.from({length:20},(_,i)=>({id:String(i)})),{id:"wanted"}]},
+    {data:[{id:"other"}]},{data:[{}]},404);
+  const r=await probe();
+  A.equal(r.listed,true);A.equal(r.models.length,20);
+  A.equal((await probe()).listed,false);
+  A.equal((await probe()).ok,false);A.equal((await probe()).ok,false);
+  A.deepEqual(a.calls.map(c=>c.url),Array(4).fill("/v1/models"));
+});
+
+test("System One probe distinguishes requested model from returned model",async t=>{
+  const a=await endpoint(t),h=worker(a.origin);
+  const probe=()=>h.send({type:"testSystemOne",baseUrl:a.origin+"/v1",model:"requested",keyOrigin:a.origin,apiKey:"synthetic-A"});
+  a.replies.push({answers:{item_1:"show"}},{model:"resolved",answers:{item_1:"show"}});
+  const first=await probe();A.equal(first.ok,true);A.equal(first.model,null);
+  A.equal((await probe()).model,"resolved");A.equal(a.calls.length,2);
+});

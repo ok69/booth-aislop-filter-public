@@ -16,7 +16,7 @@
 </head>
 <body>
 <main>
-<header><img src="icons/icon128.png" width="78" height="78" alt=""><div><p class="eyebrow">MIRUSIG　USER GUIDE</p><h1>ミルシグ for BOOTH</h1><p>使い方ガイド　｜　PC版 v0.3.6 ・ スマホ試用版 v0.1.2</p></div></header>
+<header><img src="icons/icon128.png" width="78" height="78" alt=""><div><p class="eyebrow">MIRUSIG　USER GUIDE</p><h1>ミルシグ for BOOTH</h1><p>使い方ガイド　｜　PC版 v0.3.7 ・ スマホ試用版 v0.1.2</p></div></header>
 <p>BOOTHで見つけたい作品を、自分の好みに合わせて見やすくする非公式のツールです。まずは基本機能だけで使ってみてください。APIキーは必要ありません。</p>
 <nav aria-label="目次"><ul><li><a href="#install">導入</a></li><li><a href="#basic">基本操作</a></li><li><a href="#profile">目的別設定</a></li><li><a href="#votes">好みをAIで調整</a></li><li><a href="#ai">任意のAI連携</a></li><li><a href="#purchase">購入前の確認</a></li><li><a href="#mobile">スマホ版</a></li><li><a href="#trouble">困ったとき</a></li></ul></nav>
 <section id="install"><p class="chapter">01　START</p><h2>PCに導入する</h2>
@@ -35,7 +35,7 @@
 <section id="profile"><p class="chapter">03　PERSONAL FILTERS</p><h2>閲覧目的を切り替える</h2>
 <figure class="settings"><img src="manual-assets/settings-basic.png" width="1320" height="1754" alt="基本設定のプロファイル管理とルール、折り畳み説明"><figcaption>設定画面「基本」。プロファイル管理を開いた状態（新規プロファイルでの実画面）。</figcaption></figure>
 <ul><li>一覧上部の「閲覧目的」からサンプルや保存済みプロファイルを選択。「普段用」に戻すと普段の設定が使われます。</li><li>設定の「基本」→「プロファイルを管理」でJSONの取り込み・書き出しができます。別端末にも手動で渡せます。</li><li>「AIへの依頼文」で、衣装だけ見たい、ワールド制作の素材を探したいなど、普段使うAIに目的を相談できます。</li></ul>
-<p class="small">同名プロファイルは更新されます。名前を変えて保存すれば使い分けできます。個別のブロック、投票、APIキーはプロファイルに含めません。</p></section>
+<p class="small">同名なら変更点を、省略項目があれば補う初期値を確認できます。キャンセルすると保存内容は変わりません。元の設定を残すには別名にします。個別のブロック、投票、APIキーはプロファイルに含めません。</p></section>
 
 <section id="votes"><p class="chapter">04　TUNE YOUR PREFERENCES</p><h2>「あり／なし」の記録をルール作りに使う</h2>
 <figure class="settings"><img src="manual-assets/settings-votes.png" width="1320" height="1568" alt="投票データ画面。JSON書き出しとAIへの調整依頼文をコピー"><figcaption>投票データ画面。新規プロファイルで実際に動作させたため、投票は0件です。</figcaption></figure>
@@ -44,8 +44,8 @@
 
 <section id="ai"><p class="chapter">05　OPTIONAL MODEL</p><h2>判定モデルを使う（任意）</h2>
 <figure class="settings"><img src="manual-assets/settings-ai.png" width="1320" height="1932" alt="AI連携画面の判定方式とSystem One、Jev、Laya、会話型API"><figcaption>AI連携の設定。接続先とキーはご自身で設定します。</figcaption></figure>
-<ol><li>設定の「AI連携（任意）」を開き、まずは「ルール優先＋補助モデル」を選択します。不要なら「ルールのみ」で使えます。</li><li>オンライン判定のJev（推奨）または用意したローカルLaya（実験的）、対応する会話型APIを選びます。</li><li>接続先・モデル名・APIキーを提供元の案内に従って設定し、接続テストを実行。必要な接続許可を出し「保存する」を押します。</li></ol>
-<p class="small">AI連携を使う場合は商品一覧の情報が設定先に送られます。投票JSONは送りません。モデルやサーバーは同梱されず、サービス利用料は提供元の条件に従います。</p></section>
+<ol><li>設定の「AI連携（任意）」を開き、まずは「ルール優先＋補助モデル」を選択します。不要なら「ルールのみ」で使えます。</li><li>Jev（推奨）、Laya（標準はローカル・実験的）、会話型APIから選びます。</li><li>接続先とモデル名、Jev・会話型ではキーを入力し、接続先を確認して「保存する」を押します。</li></ol>
+<p class="small">「要確認」はクリックまたはキーボードで開けます。確信度は参考値です。併記する特徴は端末内のルールで確認したものです。投票JSONは送りません。</p></section>
 
 <section id="purchase"><p class="chapter">06　BEFORE BUYING</p><h2>購入前に、説明文をAIと確認する</h2>
 <p>商品詳細ページの「購入前AIチェック」は、商品説明の確認を普段使うAIに依頼するための補助機能です。</p>
@@ -64,8 +64,8 @@
 <h3>見たい商品が隠れた</h3><p>非表示一覧から「戻す」を選ぶか、強さを「控えめ」に変更します。フィルター全体をOFFにして確認することもできます。</p>
 <h3>設定や投票をバックアップしたい</h3><p>設定のJSON書き出しを利用してください。投票JSON、プロファイルJSON、非表示ショップ一覧は別々のデータです。拡張機能を削除する前は必要なJSONを保存してください。</p>
 <h3>APIキーの再入力を求められた</h3><p>接続先の通信方式・ホスト・ポートが変わった場合や、旧版のキーに接続先の記録がない場合は、保存済みキーを使いません。同期後も接続先を確認してから再入力し、保存してください。</p>
-<h3>判定中・判定不能と表示された</h3><p>全件判定では待っている商品を表示します。失敗や回答の欠落があった商品だけルールで整理し、成功した結果は維持します。手動設定、ショップのブロック、閲覧目的の除外、R6は常に優先します。設定を確認し「モデルで再判定」を押してください。OFFで再送を止めても送信済みの情報は取り消せません。</p>
-<h3>判定モデルの接続テストが失敗する</h3><p>接続先、モデル名、APIキー、ローカルサーバーの起動状況、ホストの許可を確認してください。JevとLayaはテスト商品の判定、会話型APIはモデル一覧の取得までを確認します。設定を「ルールのみ」にすれば基本機能は使えます。</p>
+<h3>判定中・判定不能と表示された</h3><p>全件判定では待っている商品を表示します。失敗や回答の欠落があった商品だけルールで整理し、成功した結果は維持します。手動設定、ショップのブロック、閲覧目的の除外、R6は常に優先します。「モデルで再判定」はキャッシュを消し、成功分を含む対象すべてを再判定します。利用料がかかる場合があります。OFFで再送を止めても送信済みの情報は取り消せません。</p>
+<h3>判定モデルの接続テストが失敗する</h3><p>接続先、モデル名、APIキー、ローカルサーバーの起動状況、ホストの許可を確認してください。Jev・Layaはテスト商品の回答を確認します。会話型の「モデル一覧を確認」では実際の判定は試しません。一覧を取得できなくても判定できる場合があります。設定を「ルールのみ」にすれば基本機能は使えます。</p>
 <h3>問い合わせ</h3><p><a href="https://github.com/ok69/mirusig-booth-assist/issues" target="_blank" rel="noopener">GitHubのIssues</a>へ、不具合の内容・環境・再現手順をお知らせください。APIキーや個人情報は貼らないでください。</p>
 <p><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>　｜　<a href="https://github.com/ok69/mirusig-booth-assist" target="_blank" rel="noopener">配布用リポジトリ</a></p></section>
 <footer>ミルシグ for BOOTH はBOOTH・pixivの公式サービスではありません。<br>アイコン・宣材画像に使用したアバター：<a href="https://booth.pm/ja/items/5405062" target="_blank" rel="noopener">ヘルベチカ（KUYUYU／電脳屋）</a>。モデル・素材データは同梱していません。</footer>

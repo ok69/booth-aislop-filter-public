@@ -10,7 +10,7 @@
     return ["heuristic","hybrid","llm","model"].indexOf(settings.mode) >= 0 ? settings.mode : "heuristic";
   }
   function modeLabel(mode) {
-    return ({heuristic:"ルールのみ",hybrid:"ルール優先＋補助モデル",llm:"ルール優先＋未確定はモデルへ",model:"モデル優先・全件",personal:"ルールのみ"})[mode] || "ルールのみ";
+    return ({heuristic:"ルールのみ",hybrid:"ルール優先＋補助モデル",llm:"ルール優先（旧互換）",model:"モデル優先・全件",personal:"ルールのみ"})[mode] || "ルールのみ";
   }
   function result(verdict, source, reasons) {
     return {verdict:verdict,source:source,reasons:reasons || []};

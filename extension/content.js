@@ -130,7 +130,7 @@
             JSON.parse(JSON.stringify(DEFAULTS.rules)), s.rules || {}
           );
           settings.r6Threshold = typeof s.r6Threshold === "number" ? s.r6Threshold : DEFAULTS.r6Threshold;
-          settings.autoHideConfidence = typeof s.autoHideConfidence === "number" ? s.autoHideConfidence : DEFAULTS.autoHideConfidence;
+          settings.autoHideConfidence = Number.isFinite(s.autoHideConfidence) && s.autoHideConfidence>=0.5 && s.autoHideConfidence<=0.95 ? s.autoHideConfidence : DEFAULTS.autoHideConfidence;
           settings.modelHidePolicy = ["review","threshold","legacy-chat"].includes(s.modelHidePolicy) ? s.modelHidePolicy : "review";
           settings.borderlineBehavior = s.borderlineBehavior || DEFAULTS.borderlineBehavior;
           settings.hideStyle = ["bottom","collapse","remove"].includes(s.hideStyle)?s.hideStyle:DEFAULTS.hideStyle;
@@ -309,7 +309,20 @@
     }
     var eff = effectiveVerdict(item);
     item.verdict = eff.verdict;
+    item.modelApplied = eff.source==="model";
     item.reasons = eff.reasons;
+    if(eff.source==="model" && eff.verdict!=="show"){
+      var model=item.modelVerdict;
+      if(!model.gated && !model.reason)item.reasons[0]="会話型API　"+item.reasons[0];
+      if(model.gated){
+        var note=Number.isFinite(model.confidence)?"確信度は参考値です":"確信度は不明です";
+        if(model.verdict==="hidden" && settings.modelHidePolicy==="threshold"){
+          note+="。自動非表示は "+settings.autoHideConfidence.toFixed(2)+" 以上";
+        }
+        item.reasons.push(note);
+      }
+      if(item.heuristicReasons.length)item.reasons.push("ルールで確認した特徴（モデルの根拠とは別）　"+item.heuristicReasons.join(" / "));
+    }
     if (eff.verdict === "hidden") {
       hideCard(item);
     } else {
@@ -375,7 +388,7 @@
     // A shown card carries no badge: drop a stale "要確認" badge left over
     // from an earlier borderline verdict (v0.2.1).
     var badge = item.el.querySelector(".mirusig-list-badge");
-    if (badge) badge.remove();
+    if (badge && item.verdict!=="borderline") badge.remove();
     // Manual-hide buttons live on shown cards only, and only while the
     // filter is on (OFF = natural page, no buttons — v0.3.0). A collapsed
     // card hides its children by CSS, so no separate removal is needed
@@ -430,13 +443,19 @@
   }
 
   function markBorderline(item) {
-    var titleEl = item.el.querySelector(".item-card__title");
-    if (!titleEl || item.el.querySelector(".mirusig-list-badge")) return;
-    var badge = document.createElement("span");
-    badge.className = "mirusig-list-badge";
-    badge.textContent = "要確認";
-    badge.title = (item.reasons || []).join("\n");
-    titleEl.appendChild(badge);
+    var badge=item.el.querySelector(".mirusig-list-badge");
+    if(!badge){
+      badge=document.createElement("details");
+      badge.className="mirusig-list-badge";
+      var summary=document.createElement("summary");
+      summary.textContent="要確認";
+      badge.append(summary,document.createElement("div"));
+      var title=item.el.querySelector(".item-card__title,.item-card__title-anchor--multiline");
+      if(title && item.el.contains(title.closest("a")||title))(title.closest("a")||title).after(badge);
+      else item.el.appendChild(badge);
+    }
+    var reason=item.reasons.join("\n");
+    if(badge.lastChild.textContent!==reason)badge.lastChild.textContent=reason;
   }
 
   function restoreItem(id) {
@@ -579,8 +598,7 @@
         if([resp.error].concat(resp.errors||[]).some(function(e){return /HTTP (401|403)\b/.test(String(e||""));})){
           modelAuthorizationFailed=true;
           lastModelError="認証に失敗しました。設定を確認して再判定してください。";
-        } else if(resp.error)lastModelError=resp.error;
-        else if(resp.errors&&resp.errors.length)lastModelError=resp.errors.join(" / ");
+        } else rec.error=resp.error || (resp.errors||[]).join(" / ");
         var allowed=new Set(rec.input.map(function(d){return d.id;}));
         withCatalogAnchor(function(){
           (resp.verdicts||[]).forEach(function(v){
@@ -603,7 +621,7 @@
     );
   }
   function rejudgeModels(){
-    if(rejudgeWaiting)return;
+    if(rejudgeWaiting || !settings.enabled || !modelConfigured)return;
     rejudgeWaiting=true;resetModels();processPage(false,true);
     chrome.runtime.sendMessage({type:"clearCache"},function(resp){
       rejudgeWaiting=false;
@@ -720,22 +738,27 @@
 
   function counts() {
     var hidden = 0;
-    var borderline = 0, failed = 0;
+    var borderline = 0, failed = 0, completed=0, errors=new Set();
     seen.forEach(function (item) {
       if (item.verdict === "hidden") hidden++;
       if (item.verdict === "borderline") borderline++;
+      if(settings.enabled && item.modelApplied && item.modelVerdict)completed++;
       if (item.failedToken || modelAuthorizationFailed) {
         var input=judgmentInput(item);
         input.modelFailed=false;
-        if(BoothSlopJudgment.shouldRequestModel(input))failed++;
+        if(BoothSlopJudgment.shouldRequestModel(input)){
+          failed++;
+          var batch=modelBatches.get(item.failedToken);
+          if(batch && batch.error)errors.add(batch.error);
+        }
       }
     });
-    return { total: seen.size, hidden: hidden, borderline: borderline, failed:failed };
+    return { total: seen.size, hidden: hidden, borderline: borderline, failed:failed, completed:completed, errors:Array.from(errors) };
   }
 
   function backendLabel() {
     if (settings.backend === "jev") return "Jev";
-    if (settings.backend === "laya") return /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(settings.layaBaseUrl)?"Laya（ローカル）":"Laya";
+    if (settings.backend === "laya") return /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(settings.layaBaseUrl)?"Laya（ローカル）":"Laya（外部接続）";
     if (settings.backend === "chat") return "会話型API";
     return "ルールのみ";
   }
@@ -819,9 +842,10 @@
       }
     });
     renderHiddenSection(hiddenItems);
+    var message=[lastModelError].concat(c.errors).filter(Boolean).join(" / ");
     var signature = JSON.stringify([
-      settings.hideStyle,settings.r6Threshold,settings.borderlineBehavior,profileState.active,profileState.profiles.map(p=>p.name),c.total, c.hidden, c.borderline, c.failed, modelPending.size,
-      settings.mode, settings.backend, modelConfigured, credentialError, modelAuthorizationFailed, lastModelError,
+      settings.hideStyle,settings.r6Threshold,settings.borderlineBehavior,profileState.active,profileState.profiles.map(p=>p.name),c.total, c.hidden, c.borderline, c.failed, c.completed, modelPending.size, rejudgeWaiting, backendLabel(),
+      settings.mode, settings.backend, modelConfigured, credentialError, modelAuthorizationFailed, message,
       panelListOpen, settings.panelVerbosity, userShown.size,
       Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
       Object.values(preferenceVotes).filter(function(v){return v&&(v.choice==="show"||v.choice==="hidden");}).length,
@@ -859,19 +883,21 @@
     }
     var modeNote = settings.mode === "heuristic" || (!modelConfigured&&!credentialError&&!modelAuthorizationFailed)
       ? "（基本の一覧整理）"
-      : "（" + BoothSlopJudgment.modeLabel(settings.mode) + "・" + backendLabel() + (modelAuthorizationFailed ? "：認証エラー（判定済みの商品は維持）" : modelConfigured ? "" : credentialError ? "：認証情報を確認（ルール判定を使っています）" : "：未設定（ルール判定を使っています）") + "）";
+      : "（" + (BoothSlopJudgment.modeLabel(settings.mode)) + "・" + backendLabel() + (modelAuthorizationFailed ? "：認証エラー（判定済みの商品は維持）" : modelConfigured ? "" : credentialError ? "：認証情報を確認（ルール判定を使っています）" : "：未設定（ルール判定を使っています）") + "）";
     var blockedCount = Object.keys(blockedShopKeys).length;
     panel.innerHTML =
       '<div class="mirusig-list-head"><span>ミルシグ for BOOTH</span>' +
       '<button class="mirusig-list-btn" data-act="toggle">ON → OFF</button></div>' +
       '<div class="mirusig-list-sub">' +
       c.total + "件中 " + c.hidden + "件非表示・" + c.borderline + "件要確認" + modeNote +
-      (modelPending.size ? "<br>判定中 "+modelPending.size+"件" : "") +
+      (rejudgeWaiting ? "<br>再判定を準備中…" : "") +
+      (c.completed ? "<br>判定済み "+c.completed+"件" : "") +
+      (modelPending.size ? (c.completed?"・":"<br>")+"判定中 "+modelPending.size+"件" : "") +
       (c.failed ? "<br>判定不能 "+c.failed+"件（該当分はルール判定）" : "") +
       (blockedCount ? "・ブロック中のショップ " + blockedCount + "件" : "") +
       (Object.keys(blockedShops).length ? "・旧表示名の登録 " + Object.keys(blockedShops).length + "件（使っていません・設定で確認）" : "") +
-      (lastModelError
-        ? '<br><span class="mirusig-list-err">' + lastModelError.replace(/</g, "&lt;") + "</span>" +
+      (message
+        ? '<br><span class="mirusig-list-err">' + message.replace(/</g, "&lt;") + "</span>" +
           ' <button class="mirusig-list-btn" data-act="dismissError">閉じる</button>'
         : "") +
       "</div>" +
@@ -884,7 +910,7 @@
           "</button>"
         : "") +
       (modelConfigured && settings.mode !== "heuristic"
-        ? ' <button class="mirusig-list-btn" data-act="rejudge">モデルで再判定</button>'
+        ? ' <button class="mirusig-list-btn" data-act="rejudge" '+(rejudgeWaiting?'disabled':'')+'>モデルで再判定（対象すべて）</button>'
         : "") +
       (userShown.size
         ? ' <button class="mirusig-list-btn" data-act="clearShown">戻したものをすべて取り消す（' + userShown.size + "件）</button>"
@@ -920,6 +946,7 @@
           if (selectedShopCard) blockShop(selectedShopCard.data);
         } else if (act === "dismissError") {
           lastModelError = "";
+          modelBatches.forEach(function(batch){batch.error="";});
           renderPanel();
         } else if (act === "clearShown") {
           // Forget all restores: the items are judged again on the next
@@ -1033,6 +1060,7 @@
         enabled: settings.enabled,
         mode: settings.mode,
         modeLabel: BoothSlopJudgment.modeLabel(settings.mode),
+        pending:modelPending.size,completed:c.completed,failed:c.failed,backendLabel:backendLabel(),
         backend: settings.backend,
         modelConfigured: modelConfigured,
         manualLabels: Object.keys(manualLabels).length,

@@ -50,6 +50,13 @@
       preserveKeys[kind]=false;
     });
   });
+  function describeLaya(){
+    var origin=originFor("laya");
+    var local=origin && ["127.0.0.1","localhost"].includes(new URL(origin).hostname);
+    document.getElementById("layaDestination").textContent=!origin?"接続先を確認してください。":
+      (local?"このPCで判定します。":"外部に商品情報を送信します。")+" 接続先 "+origin;
+  }
+  document.getElementById("layaBaseUrl").addEventListener("input",describeLaya);
   function loadCredentials(){
     chrome.runtime.sendMessage({type:"credentialEditor"},function(r){
       credentialReady=true;credentialError=!r||!r.ok;legacyPreferenceToken=r&&r.credentials?r.credentials.preferenceToken||"":"";
@@ -87,6 +94,7 @@
         document.getElementById("jevBaseUrl").value = s.jevBaseUrl || "";
         document.getElementById("jevModel").value = s.jevModel || "";
         document.getElementById("layaBaseUrl").value = s.layaBaseUrl || "";
+        describeLaya();
         document.getElementById("layaModel").value = s.layaModel || "";
         document.getElementById("llmBaseUrl").value = s.llmBaseUrl || "";
         document.getElementById("llmModel").value = s.llmModel || "";
@@ -179,6 +187,19 @@
     });
   });
 
+  // Bind each probe and its status to the inputs that were tested.
+  ["Jev","Laya","Chat"].forEach(function(label){
+    var status=document.getElementById("status"+label);
+    var kind=label==="Chat"?"llm":label.toLowerCase();
+    ["BaseUrl","Model","ApiKey"].forEach(function(field){
+      var input=document.getElementById(kind+field);
+      if(input)input.addEventListener("input",function(){
+        status.currentProbe=null;
+        status.textContent="";
+      });
+    });
+  });
+
   function testSystemOne(kind) {
     var baseEl = document.getElementById(kind + "BaseUrl");
     var modelEl = document.getElementById(kind + "Model");
@@ -194,12 +215,15 @@
       showStatus(statusTarget, "APIキーを入力してください。", false);
       return;
     }
+    var probe=statusTarget.currentProbe={};
     BoothEndpointAccess.requestFor(baseUrl,chrome,function(allowed){
+    if(statusTarget.currentProbe!==probe)return;
     if(!allowed){showStatus(statusTarget,"接続先が許可されていません。",false);return;}
     showStatus(statusTarget, "接続テスト中…（1件だけ試しに判定します）", true);
     chrome.runtime.sendMessage(
       { type: "testSystemOne", baseUrl: baseUrl, apiKey: apiKey, keyOrigin:savedOrigins[kind], model: model },
       function (resp) {
+        if(statusTarget.currentProbe!==probe)return;
         if (!resp) {
           showStatus(statusTarget, "応答がありませんでした。", false);
           return;
@@ -207,7 +231,7 @@
         if (resp.ok) {
           showStatus(
             statusTarget,
-            "接続OK。モデル: " + resp.model + "、応答 " + resp.ms + "ms、テスト判定: " + resp.probe,
+            "接続OK。テスト商品1件の回答を確認しました。指定 " + model + "、応答側のモデル名 " + (resp.model || "記載なし") + "（" + resp.ms + "ms） " + resp.probe,
             true
           );
         } else {
@@ -230,16 +254,20 @@
     var baseUrl = document.getElementById("llmBaseUrl").value.trim().replace(/\/+$/, "");
     var apiKey = document.getElementById("llmApiKey").value.trim();
     var statusTarget = document.getElementById("statusChat");
+    var model=document.getElementById("llmModel").value.trim();
     if (!baseUrl || !apiKey) {
       showStatus(statusTarget, "Base URL と APIキーを入力してください。", false);
       return;
     }
+    var probe=statusTarget.currentProbe={};
     BoothEndpointAccess.requestFor(baseUrl,chrome,function(allowed){
+    if(statusTarget.currentProbe!==probe)return;
     if(!allowed){showStatus(statusTarget,"接続先が許可されていません。",false);return;}
     showStatus(statusTarget, "接続テスト中…", true);
     chrome.runtime.sendMessage(
-      { type: "testChat", baseUrl: baseUrl, apiKey: apiKey, keyOrigin:savedOrigins.llm },
+      { type: "testChat", model:model, baseUrl: baseUrl, apiKey: apiKey, keyOrigin:savedOrigins.llm },
       function (resp) {
+        if(statusTarget.currentProbe!==probe)return;
         if (!resp) {
           showStatus(statusTarget, "応答がありませんでした。", false);
           return;
@@ -247,11 +275,12 @@
         if (resp.ok) {
           showStatus(
             statusTarget,
-            "モデル一覧を取得しました（判定は未確認）。利用可能モデル（先頭20件）: " + (resp.models.length ? resp.models.join(", ") : "（一覧が空でした）"),
-            true
+            (model ? "指定モデル「"+model+"」"+(resp.listed?"は一覧にあります。":"は取得した一覧にありません。") : "モデル名が未入力です。") +
+            "判定は未確認です。取得した一覧（先頭20件） " + (resp.models.join(", ") || "空"),
+            !!model && resp.listed
           );
         } else {
-          showStatus(statusTarget, "接続失敗: " + (resp.error || "不明なエラー"), false);
+          showStatus(statusTarget, "一覧を確認できません。判定の可否は不明です（" + (resp.error || "不明なエラー") + "）", false);
         }
       }
     );
@@ -463,7 +492,33 @@
     chain=task.catch(()=>{});return task;
   }
   function base(){const rules={};for(const k of ["r1","r2","r3","r4","r5","r6","r7"])rules[k]=document.getElementById("rule-"+k).checked;return P.validate({schema:P.SCHEMA,name:"自分用",rules,r6Threshold:Number(document.getElementById("r6Threshold").value),borderlineBehavior:document.getElementById("borderlineBehavior").value});}
-  const ui=BoothFilterProfileUI.mount(host,{read,mutate,base});
+  function reviewImport(raw,next,old){
+    const changes=[], defaults=[];
+    function compare(label,provided,value,previous){
+      if(!provided)defaults.push(label+"＝"+value);
+      if(old && value!==previous)changes.push(label+"　"+previous+" → "+value);
+    }
+    const flag=v=>v?"有効":"無効";
+    for(const key of Object.keys(next.rules)){
+      compare(key.toUpperCase(),Object.hasOwn(raw.rules||{},key),flag(next.rules[key]),flag(old?.rules[key]));
+    }
+    compare("同じショップの件数",Object.hasOwn(raw,"r6Threshold"),next.r6Threshold,old?.r6Threshold);
+    const behavior=v=>v==="hide"?"隠す":"表示";
+    compare("ルールの要確認",Object.hasOwn(raw,"borderlineBehavior"),behavior(next.borderlineBehavior),behavior(old?.borderlineBehavior));
+    const lists={includeCategories:"対象カテゴリ",excludeCategories:"除外カテゴリ",includeKeywords:"検索語",excludeKeywords:"除外語"};
+    for(const [key,label] of Object.entries(lists)){
+      const previous=old?.[key]||[],values=next[key];
+      if(!Object.hasOwn(raw,key))defaults.push(label+"＝指定なし");
+      const removed=previous.filter(x=>!values.includes(x)),added=values.filter(x=>!previous.includes(x));
+      if(old && (removed.length||added.length))changes.push(label+"　"+previous.length+"件 → "+values.length+"件（追加"+added.length+"・削除"+removed.length+"）");
+    }
+    if(!old && !defaults.length)return true;
+    const lines=[old?"「"+next.name+"」を上書きして切り替えますか？":"「"+next.name+"」を保存して切り替えますか？"];
+    if(old)lines.push(...(changes.length?changes:["条件の変更はありません。"]));
+    if(defaults.length)lines.push("省略された項目には次の初期値が入ります。",defaults.join("、"));
+    return window.confirm(lines.join("\n"));
+  }
+  const ui=BoothFilterProfileUI.mount(host,{read,mutate,base,reviewImport});
   const promptButton=document.getElementById("copyPreferencePrompt"),promptText=document.getElementById("preferenceAiPrompt"),promptStatus=document.getElementById("statusPreferencePrompt");
   if(promptButton&&promptText&&promptStatus)promptButton.addEventListener("click",async()=>{
     promptButton.disabled=true;promptStatus.textContent="";

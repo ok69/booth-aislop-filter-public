@@ -28,9 +28,11 @@
       stats.borderline + "</b> 件要確認<br>" +
       (stats.modelConfigured && stats.mode !== "heuristic" ? "AI連携：" + backendLabel : "基本の一覧整理") +
       " ／ 一覧整理: " + (stats.enabled ? "ON" : "OFF");
-    noteEl.textContent = stats.mode === "heuristic" || !stats.modelConfigured ? "追加設定なしで利用できます。AI連携は任意です。" : "AI連携：設定済み（" + backendLabel + "）";
+    noteEl.textContent = !stats.enabled ? "一覧整理はOFFです。" :
+      stats.mode === "heuristic" || !stats.modelConfigured ? "追加設定なしで利用できます。AI連携は任意です。" :
+      [stats.modeLabel, stats.backendLabel, "判定済み "+stats.completed+"件", "判定中 "+stats.pending+"件", "判定不能 "+stats.failed+"件"].join("・");
     noteEl.className = "note";
-    document.getElementById("rejudge").hidden = stats.mode === "heuristic" || !stats.modelConfigured;
+    document.getElementById("rejudge").hidden = !stats.enabled || stats.mode === "heuristic" || !stats.modelConfigured;
 
   }
 
