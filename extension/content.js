@@ -778,10 +778,38 @@
   // The native catalog retains its original card nodes and order. The
   // archive contains only our separate summaries, outside the observed
   // list, so in-flow cards pack without fake/reinserted native listings.
+  // Thumbnails only use URLs already present on the same native BOOTH card.
+  // Never fetch a product detail page or use a different host/item.
+  function archiveThumbnailURL(item){
+    if(!item?.el||!item.data?.id)return null;
+    var holder=item.el.querySelector(".item-card__thumbnail-image");
+    var img=item.el.querySelector(".item-card__thumbnail img");
+    var candidates=[holder?.getAttribute("data-original"),img?.currentSrc,img?.getAttribute("data-original"),img?.getAttribute("data-src"),img?.getAttribute("src")];
+    for(var raw of candidates){
+      if(!raw)continue;
+      try{
+        var u=new URL(raw);
+        if(u.protocol==="https:"&&u.hostname==="booth.pximg.net"&&!u.port&&!u.username&&!u.password&&u.pathname.split("/").some(function(v,i,parts){return v==="i"&&parts[i+1]===item.data.id;}))return u.href;
+      }catch(_){}
+    }
+    return null;
+  }
+  function renderMiniThumbs(container,open){
+    container.querySelectorAll("[data-mirusig-item-id]").forEach(function(row){
+      var old=row.querySelector(".mirusig-mini-thumb"),src=open?archiveThumbnailURL(seen.get(row.dataset.mirusigItemId)):null;
+      if(old&&old.getAttribute("src")===src)return;
+      if(old)old.remove();row.classList.remove("mirusig-has-mini-thumb");
+      if(!src||row.dataset.thumbFailed===src)return;
+      var img=document.createElement("img");img.className="mirusig-mini-thumb";img.alt="";img.width=80;img.height=80;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";img.setAttribute("fetchpriority","low");
+      row.classList.add("mirusig-has-mini-thumb");
+      img.addEventListener("error",function(){img.remove();row.dataset.thumbFailed=src;row.classList.remove("mirusig-has-mini-thumb");},{once:true});
+      img.src=src;row.prepend(img);
+    });
+  }
   var archiveSignature=null;
   function removeArchive(){
     var archive=document.getElementById("mirusig-list-hidden-section");
-    if(archive)archive.hidden=true;
+    if(archive){archive.hidden=true;renderMiniThumbs(archive,false);}
     archiveSignature=null;
   }
   function renderHiddenSection(items){
@@ -792,25 +820,26 @@
     if(created){
       archive=document.createElement("details");
       archive.id="mirusig-list-hidden-section";
+      archive.addEventListener("toggle",function(){renderMiniThumbs(archive,archive.open&&!archive.hidden);});
       archive.appendChild(document.createElement("summary"));
       var rows=document.createElement("div");rows.className="mirusig-list-archive-rows";archive.appendChild(rows);
     }
     if(archive.previousElementSibling!==list)list.insertAdjacentElement("afterend",archive);
     archive.hidden=false;
-    var sig=JSON.stringify(items.map(function(item){return [item.data.id,item.data.title,item.data.shop,item.reasons,(preferenceVotes[item.data.id]||{}).choice];}));
+    var sig=JSON.stringify(items.map(function(item){return [item.data.id,item.data.title,item.data.shop,item.reasons,(preferenceVotes[item.data.id]||{}).choice,archiveThumbnailURL(item)];}));
     if(!created&&sig===archiveSignature)return;
     archiveSignature=sig;
     archive.querySelector("summary").textContent="非表示の商品（"+items.length+"件）";
     var rows=archive.querySelector(".mirusig-list-archive-rows"),frag=document.createDocumentFragment();
     items.forEach(function(item){
-      var row=document.createElement("div");row.className="mirusig-list-archive-row";
+      var row=document.createElement("div");row.className="mirusig-list-archive-row";row.dataset.mirusigItemId=item.data.id;var desc=document.createElement("div");desc.className="mirusig-mini-desc";
       var name=document.createElement("a");name.href="https://booth.pm/ja/items/"+encodeURIComponent(item.data.id);name.target="_blank";name.rel="noopener";name.textContent=item.data.title;
       var why=document.createElement("p");why.className="mirusig-list-archive-reason";why.textContent=(item.reasons||[]).join(" / ");
       var b=document.createElement("button");b.type="button";b.className="mirusig-list-btn";b.setAttribute("data-act","unhide");b.setAttribute("data-id",item.data.id);b.textContent="戻す";
       var votes=makeVoteRow(item);votes.querySelectorAll("[data-choice]").forEach(function(btn){btn.setAttribute("aria-pressed",String((preferenceVotes[item.data.id]||{}).choice===btn.getAttribute("data-choice")));});
-      row.append(name,why,b,votes);frag.appendChild(row);
+      var actions=document.createElement("div");actions.className="mirusig-mini-actions";actions.append(b,votes);desc.append(name,why,actions);row.append(desc);frag.appendChild(row);
     });
-    rows.replaceChildren(frag);bindPanel(rows);
+    rows.replaceChildren(frag);bindPanel(rows);renderMiniThumbs(archive,archive.open);
   }
 
   // The panel is re-rendered only when what it shows actually changes
@@ -850,7 +879,7 @@
       Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
       Object.values(preferenceVotes).filter(function(v){return v&&(v.choice==="show"||v.choice==="hidden");}).length,
       hiddenItems.map(function (item) {
-        return item.data.id + "=" + (item.reasons || []).join("|") + "|" + (preferenceVotes[item.data.id] || {}).choice;
+        return item.data.id + "=" + (item.reasons || []).join("|") + "|" + (preferenceVotes[item.data.id] || {}).choice + "|" + (archiveThumbnailURL(item)||"");
       }).join(","),
     ]);
     if (!found.created && signature === lastPanelSignature) return;
@@ -867,7 +896,7 @@
                 .map(function (r) { return r.replace(/</g, "&lt;"); })
                 .join("<br>") + "</div>";
             return (
-              '<div class="mirusig-list-row">' +
+              '<div class="mirusig-list-row" data-mirusig-item-id="'+escAttr(item.data.id)+'"><div class="mirusig-mini-desc">' +
               '<a href="https://booth.pm/ja/items/' + item.data.id + '" target="_blank" rel="noopener">' + title + "</a>" +
               reason +
               '<button class="mirusig-list-btn" data-act="unhide" data-id="' + item.data.id + '">戻す</button>' +
@@ -875,7 +904,7 @@
               '<div class="mirusig-list-preference" role="group" aria-label="この商品への好み">' + PREFERENCE_CHOICES.map(function (pair) {
                 return '<button class="mirusig-list-vote" data-act="vote" data-id="' + escAttr(item.data.id) + '" data-choice="' + pair[0] + '" aria-label="' + escAttr(pair[2]) + '" title="' + escAttr(pair[2]+"（再クリックで取り消し）") + '" aria-pressed="' + String((preferenceVotes[item.data.id] || {}).choice === pair[0]) + '">' + pair[1] + '</button>';
               }).join("") + '</div>' +
-              "</div>"
+              "</div></div>"
             );
           })
           .join("") +
@@ -916,7 +945,7 @@
         ? ' <button class="mirusig-list-btn" data-act="clearShown">戻したものをすべて取り消す（' + userShown.size + "件）</button>"
         : "") +
       listHtml;
-    bindPanel(panel);
+    bindPanel(panel);renderMiniThumbs(panel,panelListOpen&&settings.hideStyle!=="bottom");
   }
 
   function bindPanel(panel) {
@@ -985,7 +1014,7 @@
 
   function mutationTouchesCards(m) {
     var target=m.target && (m.target.nodeType===1?m.target:m.target.parentElement);
-    var fields=".item-card__title-anchor--multiline,.item-card__shop-name,.price,.item-card__category-anchor";
+    var fields=".item-card__title-anchor--multiline,.item-card__shop-name,.price,.item-card__category-anchor,.item-card__thumbnail";
     if(target&&target.closest&&target.closest(CARD_SEL)){
       if(m.type==="attributes"&&(target.matches(CARD_SEL)||target.matches(".item-card__shop-name-anchor")))return true;
       if(target.closest(fields))return true;
@@ -1031,7 +1060,7 @@
     if (observer && observedTarget === target) return;
     if (observer) observer.disconnect();
     observer = new MutationObserver(onMutations);
-    observer.observe(target, { childList: true, subtree: true, characterData:true, attributes:true, attributeFilter:["data-product-id","data-product-brand","href"] });
+    observer.observe(target, { childList: true, subtree: true, characterData:true, attributes:true, attributeFilter:["data-product-id","data-product-brand","href","data-original","data-src","src","srcset"] });
     observedTarget = target;
   }
 

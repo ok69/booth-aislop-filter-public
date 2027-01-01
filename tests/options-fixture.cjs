@@ -6,7 +6,7 @@ module.exports = function optionsFixture(html) {
 <script>
 window.chrome=window.chrome||{};const grants=[];let permissionAllowed=true;chrome.permissions={request:(p,cb)=>{grants.push(p);cb(permissionAllowed);},contains:(p,cb)=>cb(permissionAllowed)};
 const fixtureSync={mode:'llm',backend:'laya',layaModel:'booth-personal-0123456789ab'};
-const fixtureLocal={manualLabels:{'1':{verdict:'show',source:'manual-restore'}},blockedShops:{A:1},blockedShopKeys:{"b.booth.pm":{name:"B",ts:2}}};
+const fixtureLocal={mirusigFilterProfiles:{active:"",profiles:[{schema:"mirusig-filter-profile-v1",name:"衣装・アバター探し",r6Threshold:19}]},manualLabels:{'1':{verdict:'show',source:'manual-restore'}},blockedShops:{A:1},blockedShopKeys:{"b.booth.pm":{name:"B",ts:2}}};
 let syncWrites=0;
 chrome.storage={onChanged:{addListener(){}},sync:{get:(d,cb)=>cb({...d,...fixtureSync}),set:(v,cb)=>{syncWrites++;Object.assign(fixtureSync,v);cb?.()}},local:{get:(d,cb)=>cb({...d,...fixtureLocal}),set:(v,cb)=>{Object.assign(fixtureLocal,v);cb?.()}}};
 const fixtureCredentials={jevApiKey:'',llmApiKey:'',preferenceToken:''};chrome.runtime={sendMessage(m,cb){if(m.type==='credentialEditor'){cb({ok:true,credentials:{...fixtureCredentials}});return;}if(m.type==='credentialSave'){Object.assign(fixtureCredentials,m.credentials);if(m.config){syncWrites++;Object.assign(fixtureSync,m.config);}cb({ok:true});return;}if(m.type==='testChat'){window.replyChat=cb;return;}throw Error('external or manual request unexpected')}};
@@ -72,6 +72,7 @@ check('chat probe clearly limited to model list',el('testChat').textContent.incl
  check('host change clears old result',!el('statusChat').textContent,el('statusChat').textContent);
  const P=BoothFilterProfile, host=el('mirusig-profile-options'), input=host.querySelector('textarea');
  const click=async doc=>{input.value=JSON.stringify(doc);host.querySelector('[data-profile-action=save]').click();await new Promise(r=>setTimeout(r,20));};
+ host.querySelector("[data-profile-action=add-presets]").click();await new Promise(r=>setTimeout(r,40));check("adding presets keeps the existing setting and selection",fixtureLocal[P.KEY].profiles.length===13&&fixtureLocal[P.KEY].profiles[0].r6Threshold===19&&fixtureLocal[P.KEY].active==="",fixtureLocal[P.KEY].profiles.length);
  const original=P.validate({schema:P.SCHEMA,name:'my profile',r6Threshold:4,excludeKeywords:['test'],rules:{r1:false}});
  let prompts=[],accept=false;window.confirm=s=>{prompts.push(s);return accept;};
  await click(original);

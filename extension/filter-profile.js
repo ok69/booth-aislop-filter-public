@@ -45,13 +45,32 @@
   function examples(){return [
     validate({schema:SCHEMA,name:"衣装・アバター探し",includeCategories:["3D衣装","3Dキャラクター"]}),
     validate({schema:SCHEMA,name:"ワールド制作",rules:{r3:false,r4:false,r6:false},includeKeywords:["ワールド","world","環境","建物","家具","背景","ステージ"]}),
-    validate({schema:SCHEMA,name:"ソフトウェア探し",includeCategories:["ソフトウェア","ツール・スクリプト"]})
+    validate({schema:SCHEMA,name:"ソフトウェア探し",includeCategories:["ソフトウェア","ツール・スクリプト"]}),
+    validate({schema:SCHEMA,name:"アバター本体",includeCategories:["3Dキャラクター"]}),
+    validate({schema:SCHEMA,name:"衣装だけ",includeCategories:["3D衣装"]}),
+    validate({schema:SCHEMA,name:"髪型・ヘア",includeCategories:["3D髪型","3D装飾品","3D衣装","3Dキャラクター","3Dモデル（その他）"],includeKeywords:["ヘア","髪型","hair","前髪","ボブ","ポニーテール","ウィッグ","wig","ツインテール"]}),
+    validate({schema:SCHEMA,name:"アクセサリー・装飾品",includeCategories:["3D装飾品"]}),
+    validate({schema:SCHEMA,name:"メイク・テクスチャ",includeCategories:["3Dテクスチャ"]}),
+    validate({schema:SCHEMA,name:"ポーズ・モーション",includeCategories:["3Dモーション・アニメーション"]}),
+    validate({schema:SCHEMA,name:"ギミック・エフェクト",includeCategories:["3Dツール・システム","3D小道具","3D装飾品","3Dモーション・アニメーション"],includeKeywords:["ギミック","gimmick","エフェクト","effect","パーティクル","particle","udon"]}),
+    validate({schema:SCHEMA,name:"小道具・家具",includeCategories:["3D小道具"]}),
+    validate({schema:SCHEMA,name:"ワールド・環境素材",includeCategories:["3D環境・ワールド"]}),
+    validate({schema:SCHEMA,name:"Unity・Blender制作ツール",includeCategories:["ソフトウェア","3Dツール・システム","ツール・スクリプト"],includeKeywords:["Unity","Blender","エディタ拡張","editor extension","アドオン","add-on","addon"]})
   ];}
   function cleanStore(v){
     if(v==null)return {active:"",profiles:examples()};
     const profiles=[],names=new Set();
     if(obj(v)&&Array.isArray(v.profiles))for(const p of v.profiles.slice(0,MAX)){try{const x=validate(p);if(!names.has(x.name)){profiles.push(x);names.add(x.name);}}catch(_){}}
     return {active:obj(v)&&names.has(v.active)?v.active:"",profiles};
+  }
+  // Explicit add: never overwrite custom profiles, change selection, or resurrect a removed preset automatically.
+  function addExamples(store){
+    const s=cleanStore(store),names=new Set(s.profiles.map(p=>p.name));
+    for(const p of examples()){
+      if(s.profiles.length>=MAX)break;
+      if(!names.has(p.name)){s.profiles.push(p);names.add(p.name);}
+    }
+    return s;
   }
   const active=s=>s.profiles.find(p=>p.name===s.active)||null;
   function select(store,name){const s=cleanStore(store);if(name!==""&&!s.profiles.some(p=>p.name===name))throw Error("プロファイルが見つかりません。");s.active=name;return s;}
@@ -70,6 +89,6 @@
     if(p.includeKeywords.length&&text&&!matched(p.includeKeywords,x=>text.includes(x)))return {hidden:true,reasons:["目的別：検索語に一致しない"]};
     return pass;
   }
-  const api={SCHEMA,KEY,MAX,validate,parse,exportJSON,preferencePrompt,cleanStore,active,select,upsert,remove,withStrength,evaluate};
+  const api={SCHEMA,KEY,MAX,validate,parse,exportJSON,preferencePrompt,cleanStore,addExamples,active,select,upsert,remove,withStrength,evaluate};
   root.BoothFilterProfile=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

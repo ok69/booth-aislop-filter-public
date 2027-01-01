@@ -16,7 +16,7 @@
 </head>
 <body>
 <main>
-<header><img src="icons/icon128.png" width="78" height="78" alt=""><div><p class="eyebrow">MIRUSIG　USER GUIDE</p><h1>ミルシグ for BOOTH</h1><p>使い方ガイド　｜　PC版 v0.3.9 ・ スマホ試用版 v0.1.2</p></div></header>
+<header><img src="icons/icon128.png" width="78" height="78" alt=""><div><p class="eyebrow">MIRUSIG　USER GUIDE</p><h1>ミルシグ for BOOTH</h1><p>使い方ガイド　｜　PC版 v0.3.10 ・ スマホ試用版 v0.1.2</p></div></header>
 <p>BOOTHで見つけたい作品を、自分の好みに合わせて見やすくする非公式のツールです。まずは基本機能だけで使ってみてください。APIキーは必要ありません。</p>
 <nav aria-label="目次"><ul><li><a href="#install">導入</a></li><li><a href="#basic">基本操作</a></li><li><a href="#profile">目的別設定</a></li><li><a href="#votes">好みをAIで調整</a></li><li><a href="#ai">任意のAI連携</a></li><li><a href="#purchase">購入前の確認</a></li><li><a href="#mobile">スマホ版</a></li><li><a href="#trouble">困ったとき</a></li></ul></nav>
 <section id="install"><p class="chapter">01　START</p><h2>PCに導入する</h2>
@@ -28,24 +28,24 @@
 
 <section id="basic"><p class="chapter">02　BROWSE</p><h2>一覧を整理する・元に戻す</h2>
 <div class="compare"><figure><h3>整理前</h3><img src="manual-assets/before.png" width="1280" height="800" alt="ミルシグをOFFにした作例の商品一覧"><figcaption>同じショップのシリーズ商品などが並ぶ例。</figcaption></figure><figure><h3>整理後</h3><img src="manual-assets/after.png" width="1280" height="800" alt="一覧整理をONにした作例"><figcaption>非表示を除いた一覧。画像は架空商品の作例です。</figcaption></figure></div>
-<ol><li><b>ON／OFF：</b> 一覧上部の「ミルシグ for BOOTH」で切り替えます。OFFにすると、ミルシグが隠した商品が戻ります。</li><li><b>非表示の強さ：</b>「控えめ」は要確認の商品も見せる、「標準」はルールの要確認も隠す、「強め」は同じショップの商品が多数並ぶときにさらに絞ります。</li><li><b>手動で隠す：</b> 各カードの「隠す」はその商品だけ、「このショップを隠す」はショップ単位で記憶されます。</li><li><b>戻す：</b> 下部の「非表示の商品」を開くと理由と「戻す」が表示されます。ショップ全体を解除するときは設定の「ブロック中のショップ」を利用します。</li></ol>
+<ol><li><b>ON／OFF：</b> 一覧上部の「ミルシグ for BOOTH」で切り替えます。OFFにすると、ミルシグが隠した商品が戻ります。</li><li><b>非表示の強さ：</b>「控えめ」は要確認の商品も見せる、「標準」はルールの要確認も隠す、「強め」は同じショップの商品が多数並ぶときにさらに絞ります。</li><li><b>手動で隠す：</b> 各カードの「隠す」はその商品だけ、「このショップを隠す」はショップ単位で記憶されます。</li><li><b>戻す：</b> 下部の「非表示の商品」を開くとミニサムネイル、理由と「戻す」が表示されます。画像がない商品は文字だけで表示します。ショップ全体を解除するときは設定の「ブロック中のショップ」を利用します。</li></ol>
 <p><b>実績あり：</b> スキ！が一定以上の商品を確認したショップの目印です。基本設定で初期値5,000を変更したり、目印を消したりできます。公開情報の確認範囲に限るため、印がないショップの評価や品質は分かりません。フィルター判定には影響しません。</p>
 <figure class="settings"><img src="manual-assets/settings-achievement.png" width="1320" height="390" alt="ショップの実績表示。表示のチェックとスキ！数5,000の設定"><figcaption>ショップの実績表示は、基本設定のここで変更できます。</figcaption></figure>
 <div class="callout">表示されたもの・非表示になったものは、品質やAI生成の有無を保証する判定ではありません。好みに合わなければ、強さや目的を変えてください。</div>
 </section>
 
 <section id="profile"><p class="chapter">03　PERSONAL FILTERS</p><h2>閲覧目的を切り替える</h2>
-<figure class="settings"><img src="manual-assets/settings-basic.png" width="1320" height="1754" alt="基本設定のプロファイル管理とルール、折り畳み説明"><figcaption>設定画面「基本」。プロファイル管理を開いた状態（新規プロファイルでの実画面）。</figcaption></figure>
-<ul><li>一覧上部の「閲覧目的」からサンプルや保存済みプロファイルを選択。「普段用」に戻すと普段の設定が使われます。</li><li>設定の「基本」→「プロファイルを管理」でJSONの取り込み・書き出しができます。別端末にも手動で渡せます。</li><li>「AIへの依頼文」で、衣装だけ見たい、ワールド制作の素材を探したいなど、普段使うAIに目的を相談できます。</li></ul>
+<figure class="settings"><img src="manual-assets/settings-basic.png" width="1440" height="1668" alt="基本設定のプロファイル管理"><figcaption>設定画面「基本」。以前のプリセットを持つ環境でプロファイル管理を開き、未登録のプリセットを追加する場所。</figcaption></figure>
+<ul><li>一覧上部の「閲覧目的」からアバター本体、衣装、髪型、アクセサリー、メイク、ポーズ、ギミック、家具、ワールド、制作ツールなど13種のプリセットや保存済みプロファイルを選択。「普段用」に戻すと普段の設定が使われます。</li><li>設定の「基本」→「プロファイルを管理」でJSONの取り込み・書き出しができます。別端末にも手動で渡せます。「未登録のプリセットを追加」で既存設定を変えずに候補を追加できます。</li><li>「AIへの依頼文」で、衣装だけ見たい、ワールド制作の素材を探したいなど、普段使うAIに目的を相談できます。</li></ul>
 <p class="small">同名なら変更点を、省略項目があれば補う初期値を確認できます。キャンセルすると保存内容は変わりません。元の設定を残すには別名にします。個別のブロック、投票、APIキーはプロファイルに含めません。</p></section>
 
 <section id="votes"><p class="chapter">04　TUNE YOUR PREFERENCES</p><h2>「あり／なし」の記録をルール作りに使う</h2>
-<figure class="settings"><img src="manual-assets/settings-votes.png" width="1320" height="1568" alt="投票データ画面。JSON書き出しとAIへの調整依頼文をコピー"><figcaption>投票データ画面。新規プロファイルで実際に動作させたため、投票は0件です。</figcaption></figure>
+<figure class="settings"><img src="manual-assets/settings-votes.png" width="1440" height="1588" alt="投票データ画面。JSON書き出しとAIへの調整依頼文をコピー"><figcaption>投票データ画面。新規プロファイルで実際に動作させたため、投票は0件です。</figcaption></figure>
 <ol><li>気になる商品の「あり」または「なし」を押します。迷う商品は何も押さなくて構いません。もう一度同じボタンを押せば取り消せます。</li><li>「投票の保存・管理」→「好みの投票JSONを書き出す」。</li><li>「AIへの調整依頼文をコピー」を押し、投票JSONと一緒に普段利用しているAIへ手動で渡します。</li><li>AIが作ったプロファイルJSONを「基本」→「プロファイルを管理」へ貼り付け、内容を確認して「取り込み・切替」。一覧で効果を確かめます。</li></ol>
 <p class="small">投票だけでは表示内容は変わりません。投票は閲覧の好みであり、商品の品質評価ではありません。ミルシグがAIへ自動送信することはありません。</p></section>
 
 <section id="ai"><p class="chapter">05　OPTIONAL MODEL</p><h2>判定モデルを使う（任意）</h2>
-<figure class="settings"><img src="manual-assets/settings-ai.png" width="1320" height="1932" alt="AI連携画面の判定方式とSystem One、Jev、Laya、会話型API"><figcaption>AI連携の設定。接続先とキーはご自身で設定します。</figcaption></figure>
+<figure class="settings"><img src="manual-assets/settings-ai.png" width="1440" height="1810" alt="AI連携画面の判定方式とSystem One、Jev、Laya、会話型APIの選択欄"><figcaption>AI連携の設定（判定方式・接続先の選択部分）。接続先とキーはご自身で設定します。</figcaption></figure>
 <ol><li>設定の「AI連携（任意）」を開き、まずは「ルール優先＋補助モデル」を選択します。不要なら「ルールのみ」で使えます。</li><li>Jev（推奨）、Laya（標準はローカル・実験的）、会話型APIから選びます。</li><li>接続先とモデル名、Jev・会話型ではキーを入力し、接続先を確認して「保存する」を押します。</li></ol>
 <p class="small">「要確認」はクリックまたはキーボードで開けます。確信度は参考値です。併記する特徴は端末内のルールで確認したものです。投票JSONは送りません。</p></section>
 
