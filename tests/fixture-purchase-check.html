@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../extension/purchase-check.css">
+<style>body{font:16px system-ui;max-width:345px;margin:auto}h1{font-size:20px}</style>
+<div class="market-item-detail"><h1>テスト商品</h1><div id="native-description">説明本文</div><button id="native-buy">購入</button></div>
+<pre id="test-result">pending</pre>
+<script src="../extension/purchase-check.js"></script>
+<script>
+(async()=>{
+const tests=[],assert=(n,p,a)=>tests.push({n,pass:!!p,actual:a});
+const result=()=>document.querySelector('#test-result').textContent=JSON.stringify({passed:tests.filter(t=>t.pass).length,total:tests.length,tests});
+try{
+const api=window.MiruSigPurchaseCheck, url='https://shop.booth.pm/items/123?token=private';
+let copied=[],reject=false;
+const clipboard={writeText:async value=>{if(reject)throw Error('denied');copied.push(value);}};
+assert('list route does not mount',!api.mount(document,'https://booth.pm/ja/items',clipboard));
+const panel=api.mount(document,url,clipboard);
+assert('one inline panel next to item heading',panel===document.querySelector('h1').nextElementSibling);
+assert('idempotent mounting',api.mount(document,url,clipboard)===panel&&document.querySelectorAll('#mirusig-purchase-check').length===1);
+assert('native purchase button untouched',document.querySelector('#native-buy').textContent==='購入');
+const button=panel.querySelector('button'), prompt=panel.querySelector('textarea'), status=panel.querySelector('[role=status]');
+assert('prompt hidden initially',!panel.querySelector('details').open);
+button.click();await new Promise(r=>setTimeout(r,10));
+assert('copies exactly once on click',copied.length===1&&copied[0]===prompt.value);
+assert('sanitized URL',!copied[0].includes('token=private'));
+assert('success feedback',status.textContent.includes('コピーしました'));
+reject=true;button.click();await new Promise(r=>setTimeout(r,10));
+assert('clipboard denial opens manual fallback',panel.querySelector('details').open&&status.textContent.includes('コピーできません'));
+assert('fallback keeps same prompt selected',prompt.selectionEnd-prompt.selectionStart===prompt.value.length);
+assert('targets fit narrow viewport and >= 24px',button.getBoundingClientRect().height>=24&&panel.getBoundingClientRect().right<=document.documentElement.clientWidth);
+}catch(e){assert('fixture exception',false,String(e));}
+result();
+})();
+</script>
