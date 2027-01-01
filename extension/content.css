@@ -204,3 +204,11 @@ li.item-card.mirusig-list-collapsed > *:not(.mirusig-list-collapsed-row) {
 #mirusig-list-panel.mirusig-list-docked .mirusig-list-row a{color:#1d4ed8}
 #mirusig-list-panel.mirusig-list-docked .mirusig-list-err,#mirusig-list-panel.mirusig-list-docked .mirusig-list-why{color:#9f1239}
 #mirusig-list-panel.mirusig-list-docked #mirusig-list-profile-select{min-height:30px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#253342;max-width:100%}
+
+/* Public popularity evidence, not a quality or filter verdict. */
+.mirusig-achievement-badge {
+  display: inline-block; max-width: 100%; margin: 2px 0 2px 5px;
+  padding: 1px 6px; border: 1px solid #a6c6b5; border-radius: 4px;
+  color: #275845; background: #f1f7f3; font-size: 11px; line-height: 1.5;
+  white-space: nowrap; vertical-align: middle;
+}

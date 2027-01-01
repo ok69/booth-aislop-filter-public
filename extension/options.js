@@ -53,7 +53,7 @@
         layaBaseUrl: "http://127.0.0.1:8000/v1", layaModel: "laya-multilingual",
         llmBaseUrl: "https://api.sakana.ai/v1", llmModel: "fugu-max",
         rules: { r1: true, r2: true, r3: true, r4: true, r5: true, r6: true, r7: false },
-        r6Threshold: 8, autoHideConfidence: 0.7, modelHidePolicy: "review", cacheTtlHours: 24,
+        shopAchievementEnabled: true, shopAchievementThreshold: 5000, r6Threshold: 8, autoHideConfidence: 0.7, modelHidePolicy: "review", cacheTtlHours: 24,
         borderlineBehavior: "badge", hideStyle: "bottom", panelVerbosity: "full",
       },
       function (s) {
@@ -70,6 +70,8 @@
           document.getElementById("rule-" + k).checked = k === "r7" ? rules[k] === true : rules[k] !== false;
         });
         document.getElementById("r6Threshold").value = s.r6Threshold || 8;
+        document.getElementById("shopAchievementEnabled").checked = s.shopAchievementEnabled !== false;
+        document.getElementById("shopAchievementThreshold").value = Number.isSafeInteger(s.shopAchievementThreshold) && s.shopAchievementThreshold>=1 && s.shopAchievementThreshold<=1000000000 ? s.shopAchievementThreshold : 5000;
         document.getElementById("modelHidePolicy").value = ["review","threshold","legacy-chat"].includes(s.modelHidePolicy) ? s.modelHidePolicy : "review";
         var conf = typeof s.autoHideConfidence === "number" ? s.autoHideConfidence : 0.7;
         document.getElementById("autoHideConfidence").value = conf;
@@ -103,7 +105,11 @@
     if (conf > 0.95) conf = 0.95;
     var ttl = parseInt(document.getElementById("cacheTtlHours").value, 10);
     if ([6, 24, 72, 168].indexOf(ttl) === -1) ttl = 24;
+    var achievementThreshold = Number(document.getElementById("shopAchievementThreshold").value);
+    if (!Number.isSafeInteger(achievementThreshold) || achievementThreshold < 1 || achievementThreshold > 1000000000) {showStatus(statusEl,"実績ありの基準は1以上の整数で入力してください。",false);return;}
     var config=      {
+        shopAchievementEnabled: document.getElementById("shopAchievementEnabled").checked,
+        shopAchievementThreshold: achievementThreshold,
         mode: radioVal("mode"),
         backend: radioVal("backend"),
         jevBaseUrl: document.getElementById("jevBaseUrl").value.trim().replace(/\/+$/, ""),
