@@ -1,0 +1,81 @@
+(async function () {
+  "use strict";
+  const P=BoothSlopShopPolicy, J=BoothSlopJudgment, R=BoothSlopRules;
+  if(window.top!==window.self || !P.isListUrl(location.href))return;
+  if(document.readyState==="loading")await new Promise(r=>document.addEventListener("DOMContentLoaded",r,{once:true}));
+  if(document.getElementById("mirusig-mobile-toolbar"))return;
+  const key="mirusig-mobile-v1", sel="li.item-card[data-product-id]", lev={mild:[8,"badge"],standard:[8,"hide"],strong:[6,"hide"]};
+  const css=".mirusig-mobile-hidden{display:none!important} #mirusig-mobile-toolbar,#mirusig-mobile-hidden{box-sizing:border-box;margin:8px 0;padding:10px;border:1px solid #aaa;border-radius:8px;background:#fff;color:#222;overflow-wrap:anywhere;font:14px/1.5 system-ui,sans-serif;max-width:100%} #mirusig-mobile-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap} #mirusig-mobile-toolbar button,#mirusig-mobile-toolbar select,#mirusig-mobile-hidden button,.mirusig-mobile-actions button{box-sizing:border-box;cursor:pointer;min-height:44px;min-width:44px;padding:5px 8px;border:1px solid #888;border-radius:6px;background:white;color:#222;font:inherit;max-width:100%} #mirusig-mobile-hidden summary{cursor:pointer;min-height:44px;display:flex;align-items:center} .mirusig-mobile-actions{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0;max-width:100%;font:12px system-ui,sans-serif} .mirusig-mobile-actions button{flex:1 1 auto} .mirusig-mobile-actions[hidden]{display:none!important} #mirusig-mobile-hidden ul{padding:0;list-style:none} #mirusig-mobile-hidden li{padding:8px 0;border-top:1px solid #ddd} #mirusig-mobile-hidden small{display:block;color:#555} #mirusig-mobile-toggle[aria-pressed=true]{background:#126b63;color:white}";
+  function clean(v){
+    const s={enabled:true,level:"standard",overrides:Object.create(null),blocked:Object.create(null)};
+    if(!v||typeof v!=="object")return s;
+    s.enabled=v.enabled!==false;s.level=Object.hasOwn(lev,v.level)?v.level:"standard";
+    for(const [id,o] of Object.entries(v.overrides||{}))if(/^\d+$/.test(id)&&o&&["manual-show","manual-hide"].includes(o.kind))s.overrides[id]={kind:o.kind,shopKey:P.isShopKey(o.shopKey)?o.shopKey:null};
+    for(const [k,name] of Object.entries(v.blocked||{}))if(P.isShopKey(k))s.blocked[k]=typeof name==="string"?name.slice(0,200):k;
+    return s;
+  }
+  let state;
+  try {state=clean(await GM.getValue(key,null));await GM.addStyle(css);}
+  catch(e){console.warn("MiruSig mobile: storage or style unavailable",e);return;}
+  const occ=P.createOccupancy(60);
+  let list=null,scheduled=false,queue=Promise.resolve(),observer=null;
+  const node=(tag,txt)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e;};
+  const button=(txt,fn)=>{const e=node("button",txt);e.type="button";e.addEventListener("click",ev=>{ev.preventDefault();ev.stopPropagation();fn();});return e;};
+  const toolbar=node("section");toolbar.id="mirusig-mobile-toolbar";toolbar.setAttribute("aria-label","ミルシグ");
+  const toggle=button("ミルシグ ON",()=>commit(s=>{s.enabled=!s.enabled;}));toggle.id="mirusig-mobile-toggle";
+  const level=node("select");level.setAttribute("aria-label","非表示の強さ");
+  for(const [v,t] of Object.entries({mild:"控えめ",standard:"標準",strong:"強め"})){const o=node("option",t);o.value=v;level.append(o);}
+  level.addEventListener("change",()=>{const v=level.value;commit(s=>{s.level=v;});});
+  const status=node("span");status.setAttribute("aria-live","polite");
+  const details=node("details");details.id="mirusig-mobile-hidden";const summary=node("summary"),body=node("div");details.append(summary,body);
+  const jump=button("非表示一覧",()=>{details.open=true;details.scrollIntoView({block:"start"});});
+  toolbar.append(toggle,level,status,jump);
+  function commit(change){
+    queue=queue.then(async()=>{const next=clean(await GM.getValue(key,null));change(next);await GM.setValue(key,next);state=next;render();}).catch(()=>{status.textContent="設定の保存に失敗しました";});
+  }
+  function extract(el){
+    const get=s=>(el.querySelector(s)?.textContent||"").trim();
+    return {el,id:el.dataset.productId,title:get(".item-card__title-anchor--multiline").replace(/\s+/g," "),shop:get(".item-card__shop-name"),shopKey:P.shopKey(el.querySelector(".item-card__shop-name-anchor")?.getAttribute("href"),el.dataset.productBrand),price:get(".price"),category:get(".item-card__category-anchor")};
+  }
+  function restore(x){commit(s=>{s.overrides[x.id]={kind:"manual-show",shopKey:x.shopKey};});}
+  function hide(x){commit(s=>{s.overrides[x.id]={kind:"manual-hide",shopKey:x.shopKey};});}
+  function block(x){if(!x.shopKey)return;commit(s=>{for(const [id,o] of Object.entries(s.overrides))if(o.shopKey===x.shopKey&&o.kind==="manual-show")delete s.overrides[id];s.blocked[x.shopKey]=x.shop||x.shopKey;});}
+  const actionMap=new WeakMap();
+  function actions(x){
+    let a=actionMap.get(x.el);
+    if(!a||!a.isConnected){a=node("div");a.className="mirusig-mobile-actions";const h=button("隠す",()=>hide(extract(x.el)));h.dataset.hide="";const b=button("店ごと隠す",()=>block(extract(x.el)));b.dataset.shopBlock="";a.append(h,b);x.el.append(a);actionMap.set(x.el,a);}
+    a.hidden=!state.enabled;a.querySelector("[data-shop-block]").disabled=!x.shopKey;
+  }
+  function render(){
+    if(!list?.isConnected||!P.isListUrl(location.href))return;
+    const all=Array.from(list.querySelectorAll(sel),extract).filter(x=>/^\d+$/.test(x.id));
+    const uniq=Array.from(new Map(all.map(x=>[x.id,x])).values());
+    const [threshold,border]=lev[state.level];const rules=new Map(R.judgeAll(uniq,{rules:{r7:false}}).map(x=>[x.id,x]));
+    occ.observe(P.generationKey(location.href),uniq,threshold);
+    const hidden=new Map();let total=0;
+    for(const x of all){
+      actions(x);
+      const r=J.resolveDisplay({enabled:state.enabled,mode:"heuristic",modelConfigured:false,override:state.overrides[x.id]?.kind||"none",shopBlocked:!!state.blocked[x.shopKey],burst:occ.isSuppressed(x.shopKey),rule:rules.get(x.id),borderlineBehavior:border});
+      const h=r.verdict==="hidden";x.el.classList.toggle("mirusig-mobile-hidden",h);if(h){hidden.set(x.id,{x,r});total++;}
+    }
+    toggle.textContent="ミルシグ "+(state.enabled?"ON":"OFF");toggle.setAttribute("aria-pressed",String(state.enabled));level.value=state.level;status.textContent=total+" / "+all.length+"件非表示";summary.textContent="非表示の商品 "+hidden.size+"件";
+    jump.disabled=!state.enabled;details.hidden=!state.enabled;
+    body.replaceChildren();const ul=node("ul");
+    for(const {x,r} of hidden.values()){const li=node("li");li.append(node("div",x.title||"商品 "+x.id),node("small",x.shop+"："+r.reasons.join(" / ")));const b=button("戻す",()=>restore(x));b.dataset.restore=x.id;li.append(b);ul.append(li);}
+    body.append(ul);
+    if(Object.keys(state.blocked).length){body.append(node("h3","非表示のショップ"));for(const [k,name] of Object.entries(state.blocked)){const row=node("div",name+" ");const b=button("解除",()=>commit(s=>{delete s.blocked[k];}));b.dataset.shopUnblock=k;row.append(b);body.append(row);}}
+  }
+  function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;attach();render();});}
+  function attach(){
+    if(list?.isConnected)return;
+    observer?.disconnect();const first=document.querySelector(sel);list=first?.closest("div.market-items")||first?.closest("ul")||null;
+    if(!list?.parentElement)return;
+    list.before(toolbar);list.after(details);
+    observer=new MutationObserver(ms=>{if(ms.some(m=>{const t=m.target.nodeType===1?m.target:m.target.parentElement;if(t?.closest(".mirusig-mobile-actions"))return false;if(m.type==="attributes"||m.type==="characterData")return !!t?.closest(sel);return [...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&(n.matches(sel)||n.querySelector(sel)))||!!t?.closest(".item-card__title-anchor--multiline,.item-card__shop-name,.price,.item-card__category-anchor");}))schedule();});
+    observer.observe(list,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["data-product-id","data-product-brand","href"]});
+  }
+  const rootObserver=new MutationObserver(()=>{if(!list?.isConnected)schedule();});
+  rootObserver.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener("focus",()=>{queue=queue.then(async()=>{state=clean(await GM.getValue(key,null));render();}).catch(()=>{});});
+  attach();render();
+})().catch(e=>console.warn("MiruSig mobile:",e));
