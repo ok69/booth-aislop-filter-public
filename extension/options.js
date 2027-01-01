@@ -420,3 +420,16 @@
   load();
   loadManualData();
 })();
+
+(function(){
+  const P=BoothFilterProfile,host=document.getElementById("mirusig-profile-options");if(!host)return;
+  const read=()=>new Promise((res,rej)=>chrome.storage.local.get({[P.KEY]:null},l=>chrome.runtime.lastError?rej(Error("設定を読み出せませんでした。")):res(P.cleanStore(l[P.KEY]))));
+  let chain=Promise.resolve();
+  function mutate(change){
+    const task=chain.then(async()=>{const next=change(await read());await new Promise((res,rej)=>chrome.storage.local.set({[P.KEY]:next},()=>chrome.runtime.lastError?rej(Error("保存に失敗しました。")):res()));return next;});
+    chain=task.catch(()=>{});return task;
+  }
+  function base(){const rules={};for(const k of ["r1","r2","r3","r4","r5","r6","r7"])rules[k]=document.getElementById("rule-"+k).checked;return P.validate({schema:P.SCHEMA,name:"自分用",rules,r6Threshold:Number(document.getElementById("r6Threshold").value),borderlineBehavior:document.getElementById("borderlineBehavior").value});}
+  const ui=BoothFilterProfileUI.mount(host,{read,mutate,base});
+  chrome.storage.onChanged?.addListener((changes,area)=>{if(area==="local"&&changes[P.KEY])ui.refresh(changes[P.KEY].newValue);});
+})();

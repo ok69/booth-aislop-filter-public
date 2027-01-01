@@ -188,3 +188,6 @@ li.item-card.booth-slop-collapsed > *:not(.booth-slop-collapsed-row) {
 #booth-slop-panel .booth-slop-strength { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:8px 0; }
 #booth-slop-panel .booth-slop-strength .booth-slop-btn[aria-pressed="true"] { background:#1d4ed8; color:#fff; border-color:#1d4ed8; font-weight:700; }
 #booth-slop-panel .booth-slop-strength .booth-slop-btn:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+
+#booth-slop-panel .booth-slop-profile-label {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0;min-width:0}
+#booth-slop-profile-select{max-width:100%;min-height:36px;font:inherit;overflow:hidden}

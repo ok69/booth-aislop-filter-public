@@ -1,0 +1,22 @@
+{
+  "schema": "mirusig-filter-profile-v1",
+  "name": "衣装・アバター中心",
+  "rules": {
+    "r1": true,
+    "r2": true,
+    "r3": true,
+    "r4": true,
+    "r5": true,
+    "r6": true,
+    "r7": false
+  },
+  "r6Threshold": 8,
+  "borderlineBehavior": "hide",
+  "includeCategories": [
+    "3D衣装",
+    "3Dキャラクター"
+  ],
+  "excludeCategories": [],
+  "includeKeywords": [],
+  "excludeKeywords": []
+}

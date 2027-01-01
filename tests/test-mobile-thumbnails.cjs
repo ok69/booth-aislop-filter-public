@@ -23,12 +23,12 @@ const p=await c.newPage();
 const inject=async s=>{await p.evaluate(file=>window.activeFile=file,fileFor(s));await p.addScriptTag({content:s});await p.locator('#mirusig-mobile-toolbar').waitFor();};
 const count=async n=>p.waitForFunction(n=>document.querySelectorAll('li.item-card.mirusig-mobile-hidden').length===n,n);
 await p.goto('https://booth.pm/ja/search/VRChat?sort=new');await inject(previous);await count(8);
-await p.locator('#mirusig-mobile-toolbar select').selectOption('strong');await p.waitForFunction(()=>document.querySelector('#mirusig-mobile-toolbar select').value==='strong');
+await p.locator('#mirusig-mobile-toolbar select[aria-label="非表示の強さ"]').selectOption('strong');await p.waitForFunction(()=>document.querySelector('#mirusig-mobile-toolbar select[aria-label="非表示の強さ"]').value==='strong');
 await p.locator('li[data-product-id="109"] button[data-hide]').click();await count(9);
 await p.locator('#mirusig-mobile-toggle').click();await count(0);
 assert.equal(fileFor(previous),fileFor(newScript),'Userscripts filename changed');assert.equal(meta(previous,'namespace'),meta(newScript,'namespace'));
 await p.reload();await inject(newScript);await count(0);
-assert.equal(await p.locator('#mirusig-mobile-toolbar select').inputValue(),'strong');
+assert.equal(await p.locator('#mirusig-mobile-toolbar select[aria-label="非表示の強さ"]').inputValue(),'strong');
 assert.match(await p.locator('#mirusig-mobile-toggle').innerText(),/OFF/);
 await p.locator('#mirusig-mobile-toggle').click();await count(9);console.log('PASS same script identity preserves OFF, strength and individual hide on update');
 await p.addScriptTag({content:newScript});await p.waitForTimeout(100);assert.equal(await p.locator('#mirusig-mobile-toolbar').count(),1);console.log('PASS one toolbar after duplicate injection');
@@ -40,6 +40,6 @@ assert.equal(await p.locator('#mirusig-mobile-hidden img[src*="evil.invalid"],#m
 assert.equal(unexpected,0);console.log('PASS original product CDN URL, missing/wrong-host/wrong-item images do not fetch');
 assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));console.log('PASS 320px hidden list fits screen');
 await p.locator('#mirusig-mobile-hidden button[data-restore="101"]').click();await count(8);assert.equal(await p.locator('#mirusig-mobile-hidden img[src*="/i/101/"]').count(),0);assert.equal(await p.locator('li[data-product-id="101"]').evaluate(e=>e.classList.contains('mirusig-mobile-hidden')),false);console.log('PASS thumbnail removal and original card restoration');
-assert.equal(meta(newScript,'version'),'0.1.1');assert.match(meta(newScript,'updateURL'),/\/mobile-trial\/mobile\/mirusig-mobile\.user\.js$/);assert.equal(meta(newScript,'updateURL'),meta(newScript,'downloadURL'));console.log('PASS versioned stable update metadata');
+assert.equal(meta(newScript,'version'),'0.1.2');assert.match(meta(newScript,'updateURL'),/\/mobile-trial\/mobile\/mirusig-mobile\.user\.js$/);assert.equal(meta(newScript,'updateURL'),meta(newScript,'downloadURL'));console.log('PASS versioned stable update metadata');
 }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

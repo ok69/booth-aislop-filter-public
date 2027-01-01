@@ -8,7 +8,7 @@ chrome.storage={onChanged:{addListener:l=>watchers.push(l)},sync:{get:(d,cb)=>cb
 chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(msg,cb)=>listeners[0](msg,{},cb)};
 const card=document.querySelector(".item-card"),row=document.querySelector(".native-price-row"),fav=document.querySelector(".l-item-card-favorite"),originalWidth=fav.getBoundingClientRect().width;
 const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a});
-</script><script src="../extension/credential-vault.js"></script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/content.js"></script><script>
+</script><script src="../extension/credential-vault.js"></script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/filter-profile.js"></script><script src="../extension/content.js"></script><script>
 (async()=>{await new Promise(r=>setTimeout(r,150));const votes=card.querySelector(".booth-slop-preference");
 check("votes are adjacent below native price/favorite flex row",row.nextElementSibling===votes&&votes.parentElement===card,votes.parentElement.className);
 check("native favorite retains pre-extension width",fav.getBoundingClientRect().width>=originalWidth-1,[originalWidth,fav.getBoundingClientRect().width]);

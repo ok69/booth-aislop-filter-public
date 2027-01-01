@@ -1,0 +1,27 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const path=require('node:path'),assert=require('node:assert/strict');
+const root=path.join(__dirname,'..');
+const doc={schema:'mirusig-filter-profile-v1',name:'実験プロファイル',rules:{r1:false,r2:false,r3:false,r4:false,r5:false,r6:false,r7:false},r6Threshold:8,borderlineBehavior:'badge',includeCategories:['3D衣装'],excludeKeywords:['量産']};
+const card=(id,cat,title)=>'<li class="item-card" data-product-id="'+id+'" data-product-brand="shop'+id+'"><a class="item-card__title-anchor--multiline">'+title+'</a><a class="item-card__shop-name-anchor" href="https://shop'+id+'.booth.pm/"><span class="item-card__shop-name">shop'+id+'</span></a><span class="price">500</span><a class="item-card__category-anchor">'+cat+'</a></li>';
+const html='<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0}.market-items ul{padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.item-card{min-width:0;list-style:none}</style><div class="market-items"><ul>'+card(1,'3D衣装','かわいい衣装')+card(2,'ソフトウェア','便利ツール')+card(3,'3D衣装','量産衣装')+'</ul></div>';
+(async()=>{const b=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE||undefined,headless:true});try{
+const c=await b.newContext({viewport:{width:320,height:640},isMobile:true,hasTouch:true});
+let state={};await c.exposeBinding('readState',(_,k,d)=>structuredClone(state[k]??d));await c.exposeBinding('writeState',(_,k,v)=>{state[k]=structuredClone(v);});
+await c.addInitScript(()=>{window.GM={getValue:async(k,d)=>readState(k,d),setValue:async(k,v)=>writeState(k,v),addStyle:async(css)=>{const s=document.createElement('style');s.textContent=css;document.head.append(s)}}});
+await c.route('https://booth.pm/**',r=>r.fulfill({contentType:'text/html',body:html}));
+const p=await c.newPage();p.setDefaultTimeout(5000);await p.goto('https://booth.pm/ja/search/VRChat?sort=new');const inject=()=>p.addScriptTag({path:path.join(root,'mobile/mirusig-mobile.user.js')});await inject();await p.locator('#mirusig-mobile-toolbar').waitFor();
+const count=n=>p.waitForFunction(n=>document.querySelectorAll('li.mirusig-mobile-hidden').length===n,n);
+await count(0);
+await p.locator('#mirusig-mobile-profile').selectOption('衣装・アバター探し');await count(1);console.log('PASS built-in purpose profile changes visible listing');
+await p.locator('#mirusig-mobile-profile').selectOption('');await count(0);console.log('PASS default unchanged');
+await p.locator('#mirusig-mobile-profile-manager summary').click();
+const editor=p.locator('#mirusig-mobile-profile-manager textarea');await editor.fill(JSON.stringify(doc));await p.locator('#mirusig-mobile-profile-manager button[data-profile-action=save]').click();await count(2);
+assert.equal(await p.locator('#mirusig-mobile-profile').inputValue(),doc.name);console.log('PASS valid pasted JSON saves and applies');
+assert.equal(state.mirusigFilterProfiles?.active,doc.name);assert.ok(!state['mirusig-mobile-v1']?.profileState);console.log('PASS independent profile storage never overwrites existing manual-hide state');
+await editor.fill(JSON.stringify({...doc,r6Threshold:0}));await p.locator('#mirusig-mobile-profile-manager button[data-profile-action=save]').click();await count(2);assert.equal(await p.locator('#mirusig-mobile-profile').inputValue(),doc.name);console.log('PASS invalid JSON cannot change active filter');
+await p.locator('#mirusig-mobile-profile-manager button[data-profile-action=export]').click();const exported=JSON.parse(await editor.inputValue());assert.equal(exported.name,doc.name);assert.equal(exported.r6Threshold,8);console.log('PASS portable export roundtrip');
+const downloaded=p.waitForEvent('download',{timeout:5000});await p.locator('#mirusig-mobile-profile-manager button[data-profile-action=download]').click();const dl=await downloaded;assert.equal(dl.suggestedFilename(),'mirusig-filter-profile.json');assert.equal(JSON.parse(require('node:fs').readFileSync(await dl.path(),'utf8')).name,doc.name);console.log('PASS native JSON file export');
+await p.locator('#mirusig-mobile-profile-manager button[data-profile-action=prompt]').click();const instruction=await editor.inputValue();assert.ok(instruction.includes('R1=')&&instruction.includes('R6='));console.log('PASS LLM instruction carries all rule semantics');
+await p.locator('#mirusig-mobile-toolbar select[aria-label="非表示の強さ"]').selectOption('strong');await p.waitForFunction(()=>document.querySelector('#mirusig-mobile-profile').value==='実験プロファイル');await p.reload();await inject();await count(2);assert.equal(await p.locator('#mirusig-mobile-profile').inputValue(),doc.name);assert.equal(await p.locator('#mirusig-mobile-toolbar select[aria-label="非表示の強さ"]').inputValue(),'strong');console.log('PASS active profile and its strength persist after reload');
+await p.locator('#mirusig-mobile-toggle').click();await count(0);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));console.log('PASS OFF wins and no mobile overflow');
+}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -21,6 +21,7 @@
     if (x.override === "manual-show") return show("manual-show");
     if (x.override === "manual-hide") return result("hidden","manual-hide",["手動で非表示"]);
     if (x.shopBlocked) return result("hidden","shop-block",[x.shopBlockedReason || "ショップをブロック中"]);
+    if (x.profileHidden) return result("hidden","profile",x.profileReasons || ["目的別フィルター"]);
     if (x.burst) return result("hidden","shop-burst",x.burstReasons || ["同一ショップの商品が多数表示されています"]);
     return null;
   }

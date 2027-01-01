@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name ミルシグ for BOOTH (モバイル試用版)
 // @namespace https://github.com/ok69/mirusig-booth-assist
-// @version 0.1.1
+// @version 0.1.2
 // @updateURL https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js
 // @downloadURL https://raw.githubusercontent.com/ok69/mirusig-booth-assist/mobile-trial/mobile/mirusig-mobile.user.js
 // @description BOOTHの商品一覧を見やすくする端末内のルールフィルター
@@ -342,6 +342,7 @@
     if (x.override === "manual-show") return show("manual-show");
     if (x.override === "manual-hide") return result("hidden","manual-hide",["手動で非表示"]);
     if (x.shopBlocked) return result("hidden","shop-block",[x.shopBlockedReason || "ショップをブロック中"]);
+    if (x.profileHidden) return result("hidden","profile",x.profileReasons || ["目的別フィルター"]);
     if (x.burst) return result("hidden","shop-burst",x.burstReasons || ["同一ショップの商品が多数表示されています"]);
     return null;
   }
@@ -381,15 +382,120 @@
   root.BoothSlopJudgment={modeFor:modeFor,modeLabel:modeLabel,isPersonal:isPersonal,resolveDisplay:resolveDisplay,shouldRequestModel:shouldRequestModel};
   if (typeof module !== "undefined" && module.exports) module.exports=root.BoothSlopJudgment;
 })(typeof globalThis !== "undefined" ? globalThis : this);
+// MiruSig data-only filter profiles. No DOM, network, credentials, executable rules or preference votes.
+(function(root){
+  "use strict";
+  const SCHEMA="mirusig-filter-profile-v1",KEY="mirusigFilterProfiles",MAX=20;
+  const RULES={r1:true,r2:true,r3:true,r4:true,r5:true,r6:true,r7:false};
+  const LISTS=["includeCategories","excludeCategories","includeKeywords","excludeKeywords"];
+  const FIELDS=new Set(["schema","name","rules","r6Threshold","borderlineBehavior",...LISTS]);
+  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+  const fold=s=>String(s||"").normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase();
+  function str(v,len,label){if(typeof v!=="string"||!v.trim()||v.trim().length>len||/[\u0000-\u001f\u007f]/.test(v))throw Error(label+"を確認してください。");return v.trim();}
+  function validate(v){
+    if(!obj(v)||v.schema!==SCHEMA)throw Error("ミルシグのプロファイルJSONではありません。");
+    if(Object.keys(v).some(k=>!FIELDS.has(k)))throw Error("未対応の設定項目があります。");
+    const p={schema:SCHEMA,name:str(v.name,48,"名前"),rules:{...RULES},r6Threshold:8,borderlineBehavior:"hide"};
+    if(own(v,"rules")){
+      if(!obj(v.rules)||Object.keys(v.rules).some(k=>!own(RULES,k)||typeof v.rules[k]!=="boolean"))throw Error("ルールはR1〜R7のtrue/falseです。");
+      for(const k of Object.keys(v.rules))p.rules[k]=v.rules[k];
+    }
+    if(own(v,"r6Threshold")){if(!Number.isInteger(v.r6Threshold)||v.r6Threshold<2||v.r6Threshold>30)throw Error("ショップ件数は2〜30です。");p.r6Threshold=v.r6Threshold;}
+    if(own(v,"borderlineBehavior")){if(!["badge","hide"].includes(v.borderlineBehavior))throw Error("要確認の扱いはbadgeかhideです。");p.borderlineBehavior=v.borderlineBehavior;}
+    for(const k of LISTS){
+      if(!own(v,k)){p[k]=[];continue;}
+      if(!Array.isArray(v[k])||v[k].length>30)throw Error(k+"は30項目以内の文字列配列です。");
+      const found=new Set();p[k]=[];
+      for(const raw of v[k]){const x=str(raw,80,k);const f=fold(x);if(!found.has(f)){found.add(f);p[k].push(x);}}
+    }
+    return p;
+  }
+  function parse(s){if(typeof s!=="string"||s.length>65536)throw Error("JSONは64KB相当以内です。");let data;try{data=JSON.parse(s);}catch(_){throw Error("JSONの形式を確認してください。");}return validate(data);}
+  function exportJSON(p){return JSON.stringify(validate(p),null,2);}
+  function examples(){return [
+    validate({schema:SCHEMA,name:"衣装・アバター探し",includeCategories:["3D衣装","3Dキャラクター"]}),
+    validate({schema:SCHEMA,name:"ワールド制作",rules:{r3:false,r4:false,r6:false},includeKeywords:["ワールド","world","環境","建物","家具","背景","ステージ"]}),
+    validate({schema:SCHEMA,name:"ソフトウェア探し",includeCategories:["ソフトウェア","ツール・スクリプト"]})
+  ];}
+  function cleanStore(v){
+    if(v==null)return {active:"",profiles:examples()};
+    const profiles=[],names=new Set();
+    if(obj(v)&&Array.isArray(v.profiles))for(const p of v.profiles.slice(0,MAX)){try{const x=validate(p);if(!names.has(x.name)){profiles.push(x);names.add(x.name);}}catch(_){}}
+    return {active:obj(v)&&names.has(v.active)?v.active:"",profiles};
+  }
+  const active=s=>s.profiles.find(p=>p.name===s.active)||null;
+  function select(store,name){const s=cleanStore(store);if(name!==""&&!s.profiles.some(p=>p.name===name))throw Error("プロファイルが見つかりません。");s.active=name;return s;}
+  function upsert(store,v){const s=cleanStore(store),p=validate(v),idx=s.profiles.findIndex(x=>x.name===p.name);if(idx<0&&s.profiles.length>=MAX)throw Error("保存できるプロファイルは20件までです。");if(idx<0)s.profiles.push(p);else s.profiles[idx]=p;s.active=p.name;return s;}
+  function remove(store,name){const s=cleanStore(store);s.profiles=s.profiles.filter(p=>p.name!==name);if(s.active===name)s.active="";return s;}
+  function withStrength(store,threshold,border){const s=cleanStore(store),p=active(s);if(!p)return s;return upsert(s,{...p,r6Threshold:threshold,borderlineBehavior:border});}
+  function evaluate(p,it){
+    const pass={hidden:false,reasons:[]};if(!p)return pass;
+    const cat=fold(it.category),text=fold((it.title||"")+" "+(it.category||""));
+    const matched=(list,fn)=>list.find(x=>fn(fold(x)));
+    const catHit=matched(p.excludeCategories,x=>cat===x);
+    if(catHit)return {hidden:true,reasons:["目的別：対象外カテゴリ「"+catHit+"」"]};
+    const wordHit=matched(p.excludeKeywords,x=>text.includes(x));
+    if(wordHit)return {hidden:true,reasons:["目的別：除外語「"+wordHit+"」"]};
+    if(p.includeCategories.length&&cat&&!matched(p.includeCategories,x=>cat===x))return {hidden:true,reasons:["目的別：選択カテゴリ以外"]};
+    if(p.includeKeywords.length&&text&&!matched(p.includeKeywords,x=>text.includes(x)))return {hidden:true,reasons:["目的別：検索語に一致しない"]};
+    return pass;
+  }
+  const api={SCHEMA,KEY,MAX,validate,parse,exportJSON,cleanStore,active,select,upsert,remove,withStrength,evaluate};
+  root.BoothFilterProfile=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
+})(typeof globalThis!=="undefined"?globalThis:this);
+// Shared, local-only manager UI. No user-supplied markup, no automatic LLM calls.
+(function(root){
+  "use strict";
+  const P=root.BoothFilterProfile;
+  const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
+  function fillSelect(el,state){
+    const rows=[["","普段用（今の設定）"],...state.profiles.map(p=>[p.name,p.name])];
+    const sig=JSON.stringify(rows);
+    if(el.dataset.profileChoices!==sig){el.replaceChildren();for(const [v,t] of rows){const o=node("option",t);o.value=v;el.append(o);}el.dataset.profileChoices=sig;}
+    el.value=state.active;
+  }
+  function mount(host,{read,mutate,base}){
+    let state=P.cleanStore(null),busy=false;
+    const select=node("select");select.setAttribute("aria-label","管理するプロファイル");select.dataset.profileAction="select";
+    const label=node("label","現在のプロファイル");label.append(select);
+    const help=node("p","JSONを貼り付けるか、ファイルを選んでください。同じ名前は更新されます。APIキー・投票・ショップ非表示設定は取り込みません。");
+    const text=node("textarea");text.rows=6;text.maxLength=65536;text.spellcheck=false;text.setAttribute("autocapitalize","none");text.setAttribute("autocorrect","off");text.setAttribute("aria-label","プロファイルJSON");
+    const field=node("label","プロファイルJSON");field.append(text);
+    const file=node("input");file.type="file";file.accept=".json,application/json";const fileLabel=node("label","JSONファイルを選択");fileLabel.append(file);
+    const status=node("div");status.setAttribute("role","status");
+    const row=node("div");row.className="mirusig-profile-actions";
+    function button(id,t,fn){const b=node("button",t);b.type="button";b.dataset.profileAction=id;b.addEventListener("click",fn);row.append(b);return b;}
+    const save=button("save","取り込み・切替",async()=>{let doc;try{doc=P.parse(text.value);text.removeAttribute("aria-invalid");}catch(e){text.setAttribute("aria-invalid","true");status.textContent=e.message;text.focus();return;}await run(s=>P.upsert(s,doc),"保存して切り替えました。");});
+    const exp=button("export","JSONを書き出す",()=>{try{text.value=P.exportJSON(P.active(state)||base());text.removeAttribute("aria-invalid");status.textContent="JSONをコピーしてLLMや別端末に渡せます。";}catch(e){status.textContent=e.message;}});
+    button("download","JSONファイル保存",()=>{try{const json=P.exportJSON(P.active(state)||base());text.value=json;const url=URL.createObjectURL(new Blob([json],{type:"application/json"}));const a=node("a");a.href=url;a.download="mirusig-filter-profile.json";host.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent="JSONファイルを書き出しました。";}catch(e){status.textContent=e.message||"コピーで保存してください。";}});
+    const copy=button("copy","コピー",async()=>{try{await navigator.clipboard.writeText(text.value);status.textContent="コピーしました。";}catch(_){text.focus();text.select();status.textContent="選択した内容をコピーしてください。";}});
+    const prompt=button("prompt","LLMへの依頼文",()=>{try{const json=P.exportJSON(P.active(state)||base());text.value="私のBOOTHでの閲覧目的を質問しながら、次のミルシグ用JSONを編集してください。実行コード・正規表現は不要です。schemaは固定し、nameを付け、rulesはr1〜r7のtrue/false。R1=同一ショップの連番シリーズ、R2=連番かつ大量点数、R3=キーワード詰め込み、R4=30点以上の大量パック、R5=同一ショップの連投テンプレート、R6=直近60商品で同じショップが閾値以上、R7=似たタイトル連投（試験）。r6Thresholdは2〜30、borderlineBehaviorはbadge（要確認を表示）かhide（非表示）。目的に合う商品まで消さないようにルールを選んでください。includeCategories/excludeCategoriesはBOOTHの実際のカテゴリ表記の完全一致、includeKeywords/excludeKeywordsは商品名・カテゴリのリテラル部分一致。同一配列はOR、include条件同士はAND、exclude優先。空配列は指定なし。各配列30項目、名前48文字以内、語80文字以内。JSONのみを返してください。\n"+json;status.textContent="この依頼文をコピーし、使いたいLLMに貼り付けてください。";}catch(e){status.textContent=e.message;}});
+    const del=button("delete","選択中を削除",()=>{const p=P.active(state);if(p)run(s=>P.remove(s,p.name),"削除しました。");});
+    host.append(label,help,field,fileLabel,row,status);
+    function refresh(next){state=P.cleanStore(next);fillSelect(select,state);del.disabled=busy||!P.active(state);}
+    async function run(change,message){if(busy)return;busy=true;save.disabled=true;select.disabled=true;del.disabled=true;
+      try{refresh(await mutate(change));status.textContent=message;}catch(e){status.textContent=e.message||"設定を保存できませんでした。";refresh(state);}
+      finally{busy=false;save.disabled=false;select.disabled=false;del.disabled=!P.active(state);}
+    }
+    select.addEventListener("change",()=>{const n=select.value;run(s=>P.select(s,n),"切り替えました。");});
+    text.addEventListener("input",()=>text.removeAttribute("aria-invalid"));
+    file.addEventListener("change",async()=>{const f=file.files?.[0];if(!f)return;try{if(f.size>65536)throw Error("JSONファイルが大きすぎます。");text.value=await f.text();text.removeAttribute("aria-invalid");status.textContent="内容を確認して取り込んでください。";}catch(e){status.textContent=e.message;}});
+    Promise.resolve().then(read).then(refresh).catch(()=>{status.textContent="設定を読み出せませんでした。";});
+    return {refresh};
+  }
+  root.BoothFilterProfileUI={mount,fillSelect};
+})(typeof globalThis!=="undefined"?globalThis:this);
 (async function () {
   "use strict";
-  const P=BoothSlopShopPolicy, J=BoothSlopJudgment, R=BoothSlopRules;
+  const P=BoothSlopShopPolicy, J=BoothSlopJudgment, R=BoothSlopRules, FP=BoothFilterProfile, UI=BoothFilterProfileUI;
   if(window.top!==window.self || !P.isListUrl(location.href))return;
   if(document.readyState==="loading")await new Promise(r=>document.addEventListener("DOMContentLoaded",r,{once:true}));
   if(document.getElementById("mirusig-mobile-toolbar"))return;
   const key="mirusig-mobile-v1", sel="li.item-card[data-product-id]", lev={mild:[8,"badge"],standard:[8,"hide"],strong:[6,"hide"]};
   const css=".mirusig-mobile-hidden{display:none!important} #mirusig-mobile-toolbar,#mirusig-mobile-hidden{box-sizing:border-box;margin:8px 0;padding:10px;border:1px solid #aaa;border-radius:8px;background:#fff;color:#222;overflow-wrap:anywhere;font:14px/1.5 system-ui,sans-serif;max-width:100%} #mirusig-mobile-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap} #mirusig-mobile-toolbar button,#mirusig-mobile-toolbar select,#mirusig-mobile-hidden button,.mirusig-mobile-actions button{box-sizing:border-box;cursor:pointer;min-height:44px;min-width:44px;padding:5px 8px;border:1px solid #888;border-radius:6px;background:white;color:#222;font:inherit;max-width:100%} #mirusig-mobile-hidden summary{cursor:pointer;min-height:44px;display:flex;align-items:center} .mirusig-mobile-actions{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0;max-width:100%;font:12px system-ui,sans-serif} .mirusig-mobile-actions button{flex:1 1 auto} .mirusig-mobile-actions[hidden]{display:none!important} #mirusig-mobile-hidden ul{padding:0;list-style:none} #mirusig-mobile-hidden li{padding:8px 0;border-top:1px solid #ddd} #mirusig-mobile-hidden small{display:block;color:#555} #mirusig-mobile-toggle[aria-pressed=true]{background:#126b63;color:white}";
   const thumbnailCSS=" #mirusig-mobile-hidden .mirusig-mobile-hidden-row{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;padding:10px 0} #mirusig-mobile-hidden .mirusig-mobile-has-thumb{grid-template-columns:80px minmax(0,1fr)} #mirusig-mobile-hidden .mirusig-mobile-thumb{box-sizing:border-box;width:80px;height:80px;object-fit:contain;border-radius:5px;background:#f1f3f4;display:block} #mirusig-mobile-hidden .mirusig-mobile-hidden-desc{min-width:0;overflow-wrap:anywhere} #mirusig-mobile-hidden .mirusig-mobile-hidden-desc button{margin-top:4px}";
+  const profileCSS=" #mirusig-mobile-profile{min-width:0;max-width:100%;font-size:16px} #mirusig-mobile-profile-manager{box-sizing:border-box;max-width:100%;padding:8px 10px;margin:8px 0;background:white;color:#222;border:1px solid #aaa;border-radius:8px;overflow-wrap:anywhere;font:14px/1.5 system-ui,sans-serif} #mirusig-mobile-profile-manager summary{min-height:44px;cursor:pointer;display:flex;align-items:center;justify-content:space-between} #mirusig-mobile-profile-manager summary::after{content:' ▾'} #mirusig-mobile-profile-manager[open] summary::after{content:' ▴'} #mirusig-mobile-profile-manager label{display:block;margin:8px 0} #mirusig-mobile-profile-manager textarea,#mirusig-mobile-profile-manager select,#mirusig-mobile-profile-manager input{box-sizing:border-box;display:block;max-width:100%;width:100%;min-height:48px;font-size:16px;border:1px solid #888;border-radius:6px} #mirusig-mobile-profile-manager textarea{min-height:110px;padding:8px} #mirusig-mobile-profile-manager button{min-height:48px;padding:6px 10px;border:1px solid #888;border-radius:6px;background:#fff;color:#222;font-size:16px} #mirusig-mobile-profile-manager .mirusig-profile-actions{display:flex;flex-wrap:wrap;gap:6px}";
   function clean(v){
     const s={enabled:true,level:"standard",overrides:Object.create(null),blocked:Object.create(null)};
     if(!v||typeof v!=="object")return s;
@@ -398,8 +504,8 @@
     for(const [k,name] of Object.entries(v.blocked||{}))if(P.isShopKey(k))s.blocked[k]=typeof name==="string"?name.slice(0,200):k;
     return s;
   }
-  let state;
-  try {state=clean(await GM.getValue(key,null));await GM.addStyle(css+thumbnailCSS);}
+  let state,profileState;
+  try {state=clean(await GM.getValue(key,null));profileState=FP.cleanStore(await GM.getValue(FP.KEY,null));await GM.addStyle(css+thumbnailCSS+profileCSS);}
   catch(e){console.warn("MiruSig mobile: storage or style unavailable",e);return;}
   const occ=P.createOccupancy(60);
   let list=null,scheduled=false,queue=Promise.resolve(),observer=null,lastHidden=new Map();
@@ -409,14 +515,23 @@
   const toggle=button("ミルシグ ON",()=>commit(s=>{s.enabled=!s.enabled;}));toggle.id="mirusig-mobile-toggle";
   const level=node("select");level.setAttribute("aria-label","非表示の強さ");
   for(const [v,t] of Object.entries({mild:"控えめ",standard:"標準",strong:"強め"})){const o=node("option",t);o.value=v;level.append(o);}
-  level.addEventListener("change",()=>{const v=level.value;commit(s=>{s.level=v;});});
+  const customLevel=node("option","カスタム");customLevel.value="custom";customLevel.disabled=true;level.append(customLevel);
+  level.addEventListener("change",()=>{const v=level.value;if(!lev[v])return;if(FP.active(profileState))commitProfile(s=>FP.withStrength(s,...lev[v]));else commit(s=>{s.level=v;});});
+  const purpose=node("select");purpose.id="mirusig-mobile-profile";purpose.setAttribute("aria-label","フィルタープロファイル");purpose.addEventListener("change",()=>{const n=purpose.value;commitProfile(s=>FP.select(s,n));});
+  const manager=node("details");manager.id="mirusig-mobile-profile-manager";manager.append(node("summary","プロファイル管理"),node("div"));
+  const managerUI=UI.mount(manager.lastChild,{read:async()=>profileState,mutate:commitProfile,base:()=>FP.validate({schema:FP.SCHEMA,name:"自分用",r6Threshold:lev[state.level][0],borderlineBehavior:lev[state.level][1]})});
   const status=node("span");status.setAttribute("aria-live","polite");
   const details=node("details");details.id="mirusig-mobile-hidden";const summary=node("summary"),body=node("div");details.append(summary,body);
   const jump=button("非表示一覧",()=>{details.open=true;details.scrollIntoView({block:"start"});});
-  toolbar.append(toggle,level,status,jump);
+  toolbar.append(toggle,level,status,jump,purpose);
   details.addEventListener("toggle",renderHidden);
   function commit(change){
-    queue=queue.then(async()=>{const next=clean(await GM.getValue(key,null));change(next);await GM.setValue(key,next);state=next;render();}).catch(()=>{status.textContent="設定の保存に失敗しました";});
+    const task=queue.then(async()=>{const next=clean(await GM.getValue(key,null));change(next);await GM.setValue(key,next);state=next;render();return state;});
+    queue=task.catch(()=>{status.textContent="設定の保存に失敗しました";});return task;
+  }
+  function commitProfile(change){
+    const task=queue.then(async()=>{const next=change(FP.cleanStore(await GM.getValue(FP.KEY,null)));await GM.setValue(FP.KEY,next);profileState=next;render();return profileState;});
+    queue=task.catch(()=>{status.textContent="プロファイルの保存に失敗しました";});return task;
   }
   function extract(el){
     const get=s=>(el.querySelector(s)?.textContent||"").trim();
@@ -447,15 +562,17 @@
     if(!list?.isConnected||!P.isListUrl(location.href))return;
     const all=Array.from(list.querySelectorAll(sel),extract).filter(x=>/^\d+$/.test(x.id));
     const uniq=Array.from(new Map(all.map(x=>[x.id,x])).values());
-    const [threshold,border]=lev[state.level];const rules=new Map(R.judgeAll(uniq,{rules:{r7:false}}).map(x=>[x.id,x]));
-    occ.observe(P.generationKey(location.href),uniq,threshold);
+    const profile=FP.active(profileState);
+    const [threshold,border]=profile?[profile.r6Threshold,profile.borderlineBehavior]:lev[state.level];const rules=new Map(R.judgeAll(uniq,{rules:profile?profile.rules:{r7:false}}).map(x=>[x.id,x]));
+    occ.observe(P.generationKey(location.href)+"|"+(profile?profile.name:""),uniq,threshold);
     const hidden=new Map();let total=0;
     for(const x of all){
       actions(x);
-      const r=J.resolveDisplay({enabled:state.enabled,mode:"heuristic",modelConfigured:false,override:state.overrides[x.id]?.kind||"none",shopBlocked:!!state.blocked[x.shopKey],burst:occ.isSuppressed(x.shopKey),rule:rules.get(x.id),borderlineBehavior:border});
+      const purposeResult=FP.evaluate(profile,x);
+      const r=J.resolveDisplay({enabled:state.enabled,mode:"heuristic",modelConfigured:false,override:state.overrides[x.id]?.kind||"none",shopBlocked:!!state.blocked[x.shopKey],profileHidden:purposeResult.hidden,profileReasons:purposeResult.reasons,burst:(!profile||profile.rules.r6)&&occ.isSuppressed(x.shopKey),rule:rules.get(x.id),borderlineBehavior:border});
       const h=r.verdict==="hidden";x.el.classList.toggle("mirusig-mobile-hidden",h);if(h){hidden.set(x.id,{x,r});total++;}
     }
-    toggle.textContent="ミルシグ "+(state.enabled?"ON":"OFF");toggle.setAttribute("aria-pressed",String(state.enabled));level.value=state.level;status.textContent=total+" / "+all.length+"件非表示";summary.textContent="非表示の商品 "+hidden.size+"件";
+    toggle.textContent="ミルシグ "+(state.enabled?"ON":"OFF");toggle.setAttribute("aria-pressed",String(state.enabled));level.value=profile?(Object.keys(lev).find(k=>lev[k][0]===threshold&&lev[k][1]===border)||"custom"):state.level;UI.fillSelect(purpose,profileState);managerUI.refresh(profileState);status.textContent=total+" / "+all.length+"件非表示";summary.textContent="非表示の商品 "+hidden.size+"件";
     jump.disabled=!state.enabled;details.hidden=!state.enabled;
     lastHidden=hidden;renderHidden();
   }
@@ -487,12 +604,12 @@
     if(list?.isConnected)return;
     observer?.disconnect();const first=document.querySelector(sel);list=first?.closest("div.market-items")||first?.closest("ul")||null;
     if(!list?.parentElement)return;
-    list.before(toolbar);list.after(details);
+    list.before(toolbar,manager);list.after(details);
     observer=new MutationObserver(ms=>{if(ms.some(m=>{const t=m.target.nodeType===1?m.target:m.target.parentElement;if(t?.closest(".mirusig-mobile-actions"))return false;if(m.type==="attributes"||m.type==="characterData")return !!t?.closest(sel);return [...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&(n.matches(sel)||n.querySelector(sel)))||!!t?.closest(".item-card__title-anchor--multiline,.item-card__shop-name,.price,.item-card__category-anchor");}))schedule();});
     observer.observe(list,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["data-product-id","data-product-brand","href"]});
   }
   const rootObserver=new MutationObserver(()=>{if(!list?.isConnected)schedule();});
   rootObserver.observe(document.body,{childList:true,subtree:true});
-  window.addEventListener("focus",()=>{queue=queue.then(async()=>{state=clean(await GM.getValue(key,null));render();}).catch(()=>{});});
+  window.addEventListener("focus",()=>{queue=queue.then(async()=>{state=clean(await GM.getValue(key,null));profileState=FP.cleanStore(await GM.getValue(FP.KEY,null));render();}).catch(()=>{});});
   attach();render();
 })().catch(e=>console.warn("MiruSig mobile:",e));

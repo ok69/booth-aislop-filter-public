@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../extension/content.css"><ul class="market-items" id="list"></ul><pre id="test-result">pending</pre>
+<script>
+const tests=[],listeners=[],watchers=[],stored={},sync={mode:"heuristic",hideStyle:"bottom"};window.chrome=window.chrome||{};
+chrome.storage={onChanged:{addListener:l=>watchers.push(l)},sync:{get:(d,cb)=>cb({...d,...sync}),set:(v,cb)=>{const delta={};for(const [k,val] of Object.entries(v))delta[k]={oldValue:sync[k],newValue:val};Object.assign(sync,v);watchers.forEach(l=>l(delta,"sync"));cb?.()}},local:{get:(d,cb)=>cb({...d,...structuredClone(stored)}),set:(v,cb)=>{const delta={};for(const [k,val] of Object.entries(v))delta[k]={oldValue:stored[k],newValue:val};Object.assign(stored,structuredClone(v));watchers.forEach(l=>l(delta,"local"));cb?.()}}};
+chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(msg,cb)=>listeners[0](msg,{},cb)};
+const card=(id,cat,title)=>{const li=document.createElement('li');li.className='item-card';li.dataset.productId=id;li.dataset.productBrand='shop'+id;li.innerHTML='<a class="item-card__title-anchor--multiline">'+title+'</a><a class="item-card__shop-name-anchor" href="https://shop'+id+'.booth.pm/"><span class="item-card__shop-name">shop'+id+'</span></a><a class="item-card__category-anchor">'+cat+'</a>';document.getElementById('list').append(li);return li};
+const a=card('1','3D衣装','衣装'),b=card('2','ソフトウェア','ツール'),c=card('3','3D衣装','量産衣装');
+const check=(n,p,actual)=>tests.push({n,pass:!!p,actual}),pause=ms=>new Promise(r=>setTimeout(r,ms)),hidden=()=>[a,b,c].filter(e=>getComputedStyle(e).display==='none').length;
+const panel=()=>document.getElementById('booth-slop-panel');const select=name=>{const s=panel()?.querySelector('#booth-slop-profile-select');if(!s)return false;s.value=name;s.dispatchEvent(new Event('change'));return true;};
+</script><script src="../extension/credential-vault.js"></script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/filter-profile.js"></script><script src="../extension/content.js"></script><script>
+(async()=>{await pause(100);check('baseline unchanged',hidden()===0,hidden());
+check('purpose selector exists',select('衣装・アバター探し'),panel()?.textContent);await pause(130);check('clothing profile excludes software',hidden()===1&&getComputedStyle(b).display==='none',hidden());
+const custom=BoothFilterProfile.validate({schema:BoothFilterProfile.SCHEMA,name:'自作',includeCategories:['3D衣装'],excludeKeywords:['量産'],r6Threshold:8});
+chrome.storage.local.set({[BoothFilterProfile.KEY]:BoothFilterProfile.upsert(stored[BoothFilterProfile.KEY],custom)});await pause(130);
+check('imported active profile applies category and literal word',hidden()===2&&panel()?.querySelector('#booth-slop-profile-select')?.value==='自作',hidden());
+panel()?.querySelector('[data-act=filterStrength][data-level=strong]')?.click();await pause(100);check('strength applies to active profile only',BoothFilterProfile.active(stored[BoothFilterProfile.KEY])?.r6Threshold===6&&sync.r6Threshold===undefined,stored[BoothFilterProfile.KEY]);
+select('');await pause(100);check('switch back returns baseline',hidden()===0,hidden());
+select('自作');await pause(100);const button=document.querySelector('#booth-slop-hidden-section [data-act=unhide][data-id="2"]');button?.click();await pause(100);check('explicit restore wins over profile',getComputedStyle(b).display!=='none'&&hidden()===1,hidden());
+panel()?.querySelector('[data-act=toggle]')?.click();await pause(100);check('OFF restores all',hidden()===0,hidden());
+document.querySelector('#test-result').textContent=JSON.stringify({passed:tests.filter(t=>t.pass).length,total:tests.length,tests});
+})().catch(e=>{check('fixture exception',false,e.message);document.querySelector('#test-result').textContent=JSON.stringify({passed:tests.filter(t=>t.pass).length,total:tests.length,tests})});
+</script>

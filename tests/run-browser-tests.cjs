@@ -16,7 +16,7 @@ const preferencesPath=path.join(output,'preferences-input.html');
 fs.writeFileSync(preferencesPath,require('./preference-file-fixture.cjs')(fs.readFileSync(path.join(root,'extension','options.html'),'utf8')));
 fs.writeFileSync(optionsPath,optionsFixture(fs.readFileSync(path.join(root,'extension','options.html'),'utf8')));
 function decode(s) { return s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&'); }
-for (const name of ['fixture', 'fixture-model', 'fixture-manual', 'fixture-judgment', 'fixture-cache-generation', 'fixture-layout', 'fixture-bottom', 'fixture-options', 'fixture-preference-file', 'fixture-purchase-check']) {
+for (const name of ['fixture', 'fixture-model', 'fixture-manual', 'fixture-judgment', 'fixture-cache-generation', 'fixture-layout', 'fixture-bottom', 'fixture-options', 'fixture-preference-file', 'fixture-purchase-check', 'fixture-profile']) {
   const profile = path.join(output, name + '-profile');
   const child = spawnSync(chrome, ['--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
     '--user-data-dir=' + profile, '--virtual-time-budget=6500', '--dump-dom', pathToFileURL(name === 'fixture-options' ? optionsPath : name === 'fixture-preference-file' ? preferencesPath : path.join(__dirname,name+'.html')).href],

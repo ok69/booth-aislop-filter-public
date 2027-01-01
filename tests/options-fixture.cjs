@@ -44,6 +44,6 @@ document.getElementById('test-result').textContent=JSON.stringify({passed:tests.
   return html.replace('<body>','<body>'+setup)
     .replace('src="endpoint-access.js"','src="../extension/endpoint-access.js"').replace('src="judgment.js"','src="../extension/judgment.js"')
     .replace('src="preference-io.js"','src="../extension/preference-io.js"')
-    .replace('src="options.js"','src="../extension/options.js"')
+    .replace('src="filter-profile.js"','src="../extension/filter-profile.js"').replace('src="filter-profile-ui.js"','src="../extension/filter-profile-ui.js"').replace('src="options.js"','src="../extension/options.js"')
     .replace('</body>',checks+'</body>');
 };

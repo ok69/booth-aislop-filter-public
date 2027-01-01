@@ -51,6 +51,7 @@
   // for per-user tuning (Lv1-Lv3) and are never sent anywhere.
   var manualLabels = Object.create(null);
   var preferenceVotes = Object.create(null);
+  var profileState=BoothFilterProfile.cleanStore(null), activeProfile=null;
   // The user's explicit strength choice controls only local rule display and
   // independent shop occupancy. Existing model/individual choices are untouched.
   var FILTER_LEVELS={mild:{label:"控えめ",r6Threshold:8,borderlineBehavior:"badge"},
@@ -63,8 +64,15 @@
     var current=filterLevel();
     return '<div class="booth-slop-strength" role="group" aria-label="非表示の強さ"><span>非表示の強さ：</span>'+Object.keys(FILTER_LEVELS).map(function(k){var x=FILTER_LEVELS[k];return '<button type="button" class="booth-slop-btn" data-act="filterStrength" data-level="'+k+'" aria-pressed="'+String(current===k)+'">'+x.label+'</button>';}).join("")+(current==="custom"?' <span>カスタム</span>':"")+ '</div>';
   }
+  function writeProfiles(transform){
+    chrome.storage.local.get({[BoothFilterProfile.KEY]:null},function(l){
+      var next;try{next=transform(BoothFilterProfile.cleanStore(l[BoothFilterProfile.KEY]));}catch(e){lastModelError=e.message;renderPanel();return;}
+      chrome.storage.local.set({[BoothFilterProfile.KEY]:next},function(){if(chrome.runtime.lastError){lastModelError="プロファイルを保存できませんでした。";renderPanel();return;}reloadSettings();});
+    });
+  }
   function chooseStrength(level){
     var p=FILTER_LEVELS[level]; if(!p)return;
+    if(activeProfile){writeProfiles(s=>BoothFilterProfile.withStrength(s,p.r6Threshold,p.borderlineBehavior));return;}
     chrome.storage.sync.set({r6Threshold:p.r6Threshold,borderlineBehavior:p.borderlineBehavior},function(){
       if(chrome.runtime.lastError){lastModelError="非表示の強さを保存できませんでした。";renderPanel();return;}
       // Notify this page even if no storage change event fires (same values).
@@ -132,9 +140,11 @@
           settings.hideStyle = ["bottom","collapse","remove"].includes(s.hideStyle)?s.hideStyle:DEFAULTS.hideStyle;
           settings.panelVerbosity = s.panelVerbosity || DEFAULTS.panelVerbosity;
           chrome.storage.local.get(
-            { userShown: [], manualOverrides: null, manualLabels: {}, blockedShops: {}, blockedShopKeys: {}, preferenceVotes: {} },
+            { userShown: [], manualOverrides: null, manualLabels: {}, blockedShops: {}, blockedShopKeys: {}, preferenceVotes: {}, [BoothFilterProfile.KEY]:null },
             function (l) {
               applyManualState(l);
+              profileState=BoothFilterProfile.cleanStore(l[BoothFilterProfile.KEY]);activeProfile=BoothFilterProfile.active(profileState);
+              if(activeProfile){settings.rules=activeProfile.rules;settings.r6Threshold=activeProfile.r6Threshold;settings.borderlineBehavior=activeProfile.borderlineBehavior;}
               credentialError=false;
               // Ordinary rule-only and unauthenticated Laya can start without
               // any credential lookup. Content never receives plaintext keys.
@@ -266,6 +276,7 @@
   // Latest explicit actions are already serialized and mutually exclusive.
   function judgmentInput(item) {
     var id = item.data.id;
+    var profile=BoothFilterProfile.evaluate(activeProfile,item.data);
     return {
       enabled: settings.enabled,
       mode: settings.mode,
@@ -273,6 +284,7 @@
       override: userShown.has(id) ? "manual-show" : manualHidden.has(id) ? "manual-hide" : "none",
       shopBlocked: Boolean(item.data.shopKey && blockedShopKeys[item.data.shopKey]),
       shopBlockedReason: "ショップをブロック中：" + item.data.shop,
+      profileHidden:profile.hidden,profileReasons:profile.reasons,
       burst: Boolean(item.burst),
       burstReasons: item.burstReasons,
       rule: {verdict:item.heuristicVerdict,reasons:item.heuristicReasons},
@@ -496,7 +508,7 @@
     var verdicts = BoothSlopRules.judgeAll(all, { rules: settings.rules });
     // Count new distinct products in a rolling 60-card window. Once the
     // threshold is reached, latch that shop only for this list generation.
-    occupancy.observe(listGeneration, all, settings.r6Threshold);
+    occupancy.observe(listGeneration+"|"+(activeProfile?activeProfile.name:""), all, settings.r6Threshold);
     verdicts.forEach(function (v, i) {
       var item = seen.get(v.id);
       if (!item) return;
@@ -808,7 +820,7 @@
     });
     renderHiddenSection(hiddenItems);
     var signature = JSON.stringify([
-      settings.hideStyle,settings.r6Threshold,settings.borderlineBehavior,c.total, c.hidden, c.borderline,
+      settings.hideStyle,settings.r6Threshold,settings.borderlineBehavior,profileState.active,profileState.profiles.map(p=>p.name),c.total, c.hidden, c.borderline,
       settings.mode, settings.backend, modelConfigured, credentialError, modelAuthorizationFailed, lastModelError,
       panelListOpen, settings.panelVerbosity, userShown.size,
       Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
@@ -861,7 +873,7 @@
           ' <button class="booth-slop-btn" data-act="dismissError">閉じる</button>'
         : "") +
       "</div>" +
-      strengthControls() +
+      '<label class="booth-slop-profile-label">閲覧目的： <select id="booth-slop-profile-select" aria-label="フィルタープロファイル"></select></label>' + strengthControls() +
       '<div class="booth-slop-sub">好みの投票 ' + Object.values(preferenceVotes).filter(function(v){return v&&(v.choice==="show"||v.choice==="hidden");}).length + '件 ' +
       '<button type="button" class="booth-slop-btn" data-act="openVoteData">投票の保存・管理</button></div>' +
       (c.hidden
@@ -880,6 +892,8 @@
   }
 
   function bindPanel(panel) {
+    var choice=panel.querySelector("#booth-slop-profile-select");
+    if(choice){for(const [v,t] of [["","普段用（今の設定）"],...profileState.profiles.map(p=>[p.name,p.name])]){var o=document.createElement("option");o.value=v;o.textContent=t;choice.append(o);}choice.value=profileState.active;choice.addEventListener("change",()=>{const n=choice.value;writeProfiles(s=>BoothFilterProfile.select(s,n));});}
     panel.querySelectorAll("[data-act]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var act = btn.getAttribute("data-act");
@@ -1057,6 +1071,7 @@
       var configChanged=area==="sync"&&relevantChange(changes,["mode","backend","jevBaseUrl","jevModel","layaBaseUrl","layaModel","llmBaseUrl","llmModel"]);
       var credentialChanged=area==="local"&&relevantChange(changes,["credentialStatusRevision"]);
       var visualChanged=area==="sync"&&relevantChange(changes,["rules","r6Threshold","borderlineBehavior","hideStyle","panelVerbosity","autoHideConfidence","modelHidePolicy"]);
+      visualChanged=visualChanged||(area==="local"&&relevantChange(changes,[BoothFilterProfile.KEY]));
       var enabledChanged=area==="sync"&&changes.enabled&&Boolean(changes.enabled.newValue)!==settings.enabled;
       if(configChanged||credentialChanged)resetModels();
       if(enabledChanged){settings.enabled=changes.enabled.newValue!==false;if(!settings.enabled){cancelPending();seen.forEach(refreshItem);}}

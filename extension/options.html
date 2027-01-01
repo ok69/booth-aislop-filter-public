@@ -25,6 +25,9 @@
   code { background: #e4e4e7; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
   .rules { border: 1px solid #e4e4e7; border-radius: 8px; padding: 4px 12px 12px; }
   .rules label { font-weight: 400; }
+  #mirusig-profile-options textarea{display:block;width:100%;box-sizing:border-box;min-height:100px;padding:8px;font:inherit;font-size:16px;border:1px solid #888;border-radius:6px}
+  #mirusig-profile-options .mirusig-profile-actions{display:flex;gap:6px;flex-wrap:wrap}
+  #mirusig-profile-options button{min-height:48px}
   [hidden] { display:none !important; }
   .settings-nav { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; border-bottom:1px solid #d4d4d8; padding-bottom:12px; }
   .settings-nav button { margin:0; padding:8px 12px; }
@@ -44,6 +47,9 @@
   </nav>
   <section id="viewBasic">
   <p>標準の一覧整理はインストール直後から使えます。追加ソフトやAPIキーは不要です。非表示の強さは商品一覧でいつでも調整できます。</p>
+  <h2>閲覧目的のプロファイル</h2>
+  <details><summary>プロファイルを管理（JSON取り込み・書き出し）</summary><div id="mirusig-profile-options"></div></details>
+  <p class="hint">目的別プロファイルが有効な間はそのルールが優先されます。下の基本設定は「普段用」に戻したときに使われます。</p>
   <h2>商品名などのルール（R1〜R5）</h2>
   <div class="rules">
     <label><input type="checkbox" id="rule-r1"> <b>R1 連番シリーズ</b>：同一ショップの商品が一覧に4件以上あり、タイトルが番号以外同一</label>
@@ -212,6 +218,8 @@
   <script src="endpoint-access.js"></script>
   <script src="judgment.js"></script>
   <script src="preference-io.js"></script>
+  <script src="filter-profile.js"></script>
+  <script src="filter-profile-ui.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
