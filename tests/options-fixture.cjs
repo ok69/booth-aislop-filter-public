@@ -30,6 +30,7 @@ helpProfiles.querySelector('summary').click();helpRules.querySelector('summary')
 check('help can be closed without changing settings',!helpProfiles.open&&!helpRules.open&&syncWrites===beforeHelpWrites,true);
 
 el('navVotes')?.click();check('votes view offers JSON without any training or token setting',!!el('viewVotes')&&!el('viewVotes').hidden&&el('viewAdvanced')?.hidden&&el('generalSave')?.hidden&&el('viewVotes').contains(el('exportPreferences'))&&!el('preferenceToken'),!!el('viewVotes'));
+const voteOption=el('showPreferenceVotes'),oldSyncWrites=syncWrites;check('votes checkbox labelled, default off',voteOption?.type==='checkbox'&&!voteOption.checked&&!voteOption.disabled&&voteOption.labels.length===1,voteOption?.outerHTML);voteOption.click();check('opt-in settings writes local display only',fixtureLocal.showPreferenceVotes===true&&syncWrites===oldSyncWrites,fixtureLocal.showPreferenceVotes);voteOption.click();check('opt-out settings writes local false without touching vote store',fixtureLocal.showPreferenceVotes===false&&syncWrites===oldSyncWrites,fixtureLocal.showPreferenceVotes);
 el('navAdvanced')?.click();check('advanced view separates backend settings from vote data',!!el('viewAdvanced')&&!el('viewAdvanced').hidden&&el('viewVotes')?.hidden&&!el('generalSave')?.hidden,!!el('viewAdvanced'));
 check('System One separates Jev recommended and experimental Laya from chat',el('systemOneBackendGroup')?.querySelector('[value=jev]')&&el('systemOneBackendGroup')?.querySelector('[value=laya]')&&!el('systemOneBackendGroup')?.querySelector('[value=chat]')&&el('chatBackendGroup')?.querySelector('[value=chat]')&&el('systemOneBackendGroup').textContent.includes('推奨'),el('systemOneBackendGroup')?.textContent);
 check('available backends remain limited to implemented adapters',Array.from(document.querySelectorAll('input[name=backend]')).map(x=>x.value).join(',')==='jev,laya,chat',Array.from(document.querySelectorAll('input[name=backend]')).map(x=>x.value));
@@ -91,6 +92,6 @@ document.getElementById('test-result').textContent=JSON.stringify({passed:tests.
   return html.replace('<body>','<body>'+setup)
     .replace('src="endpoint-access.js"','src="../extension/endpoint-access.js"').replace('src="judgment.js"','src="../extension/judgment.js"')
     .replace('src="preference-io.js"','src="../extension/preference-io.js"')
-    .replace('src="filter-profile.js"','src="../extension/filter-profile.js"').replace('src="filter-profile-ui.js"','src="../extension/filter-profile-ui.js"').replace('src="options.js"','src="../extension/options.js"')
+    .replace('src="filter-profile.js"','src="../extension/filter-profile.js"').replace('src="filter-profile-ui.js"','src="../extension/filter-profile-ui.js"').replace('src="vote-display.js"','src="../extension/vote-display.js"').replace('src="options.js"','src="../extension/options.js"')
     .replace('</body>',checks+'</body>');
 };

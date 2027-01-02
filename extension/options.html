@@ -12,6 +12,9 @@
   input[type="text"], input[type="password"], input[type="number"], select { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #d4d4d8; border-radius: 8px; font-size: 14px; }
   input[type="number"], input[type="range"] { width: auto; }
   input[type="checkbox"] { margin-right: 6px; }
+  .vote-option { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; margin:4px 0; }
+  .vote-option input { accent-color:#2563eb; margin:0; inline-size:1.15em; block-size:1.15em; }
+  .vote-option input:focus-visible { outline:2px solid #2563eb; outline-offset:3px; }
   .hint { color: #71717a; font-size: 12px; margin-top: 2px; }
   .warnbox { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; padding: 10px 12px; font-size: 12px; margin-top: 8px; }
   button { margin-top: 16px; padding: 9px 18px; border-radius: 8px; border: 1px solid #d4d4d8; background: #fff; cursor: pointer; font-size: 14px; }
@@ -45,7 +48,7 @@
 </style>
 </head>
 <body>
-  <h1>ミルシグ for BOOTH — 設定（v0.3.10）</h1>
+  <h1>ミルシグ for BOOTH — 設定（v0.3.11）</h1>
   <p class="settings-links"><a href="manual.html" target="_blank" rel="noopener">使い方を見る</a> <span aria-hidden="true">・</span> <a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
 
   <nav class="settings-nav" aria-label="設定の種類">
@@ -122,6 +125,9 @@
   </section>
   <section id="viewVotes" hidden>
   <h2>投票データの管理</h2>
+  <label class="vote-option"><input type="checkbox" id="showPreferenceVotes" name="showPreferenceVotes" aria-describedby="voteDisplayHelp" disabled> 商品一覧に「あり・なし」の投票ボタンを表示</label>
+  <p class="hint" id="voteDisplayHelp">通常は非表示です。表示を切り替えても保存済みの投票データは残ります。</p>
+  <div id="voteDisplayStatus" role="status" hidden></div>
   <p class="hint">あなたが選んだ「あり」「なし」だけを端末に保存します。分からない商品は無投票で構いません。選んだボタンをもう一度押すと取り消せます。旧3択の「迷う」は記録を残し、無投票として扱います。preference-v1 形式のJSONで読み書きできます。商品を隠す操作やショップのブロックは投票に含めません。商品の品質ではなく、自分の第一印象を表します。</p>
   <div id="preferenceStats"></div>
   <button id="exportPreferences">好みの投票JSONを書き出す</button>
@@ -254,6 +260,7 @@
   <script src="preference-io.js"></script>
   <script src="filter-profile.js"></script>
   <script src="filter-profile-ui.js"></script>
+  <script src="vote-display.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

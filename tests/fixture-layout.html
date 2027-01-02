@@ -9,7 +9,7 @@ chrome.runtime={onMessage:{addListener:l=>listeners.push(l)},sendMessage:(msg,cb
 const card=document.querySelector(".item-card"),row=document.querySelector(".native-price-row"),fav=document.querySelector(".l-item-card-favorite"),originalWidth=fav.getBoundingClientRect().width;
 const check=(n,p,a)=>tests.push({n,pass:!!p,actual:a});
 </script><script src="../extension/credential-vault.js"></script><script src="../extension/background.js"></script><script src="../extension/shop-policy.js"></script><script src="../extension/rules.js"></script><script src="../extension/judgment.js"></script><script src="../extension/filter-profile.js"></script><script src="../extension/content.js"></script><script>
-(async()=>{await new Promise(r=>setTimeout(r,150));const votes=card.querySelector(".mirusig-list-preference");
+(async()=>{await new Promise(r=>setTimeout(r,150));check("default layout has no voting controls",!card.querySelector(".mirusig-list-preference"),card.textContent);await new Promise(r=>chrome.storage.local.set({showPreferenceVotes:true},r));await new Promise(r=>setTimeout(r,30));const votes=card.querySelector(".mirusig-list-preference");
 check("votes are adjacent below native price/favorite flex row",row.nextElementSibling===votes&&votes.parentElement===card,votes.parentElement.className);
 check("native favorite retains pre-extension width",fav.getBoundingClientRect().width>=originalWidth-1,[originalWidth,fav.getBoundingClientRect().width]);
 check("all vote buttons stay within the 170px card",[...votes.querySelectorAll("button")].every(b=>b.getBoundingClientRect().right<=card.getBoundingClientRect().right+1),card.getBoundingClientRect().width);

@@ -47,6 +47,7 @@
   // Stable shop keys are used for active blocks; legacy display names are not applied.
   var manualLabels = Object.create(null);
   var preferenceVotes = Object.create(null);
+  var showPreferenceVotes = false; // local presentation only; existing votes are retained
   var profileState=BoothFilterProfile.cleanStore(null), activeProfile=null;
   // The user's explicit strength choice controls only local rule display and
   // independent shop occupancy. Existing model/individual choices are untouched.
@@ -136,9 +137,10 @@
           settings.hideStyle = ["bottom","collapse","remove"].includes(s.hideStyle)?s.hideStyle:DEFAULTS.hideStyle;
           settings.panelVerbosity = s.panelVerbosity || DEFAULTS.panelVerbosity;
           chrome.storage.local.get(
-            { userShown: [], manualOverrides: null, manualLabels: {}, blockedShops: {}, blockedShopKeys: {}, preferenceVotes: {}, [BoothFilterProfile.KEY]:null },
+            { userShown: [], manualOverrides: null, manualLabels: {}, blockedShops: {}, blockedShopKeys: {}, preferenceVotes: {}, showPreferenceVotes:false, [BoothFilterProfile.KEY]:null },
             function (l) {
               applyManualState(l);
+              showPreferenceVotes=l.showPreferenceVotes===true;
               profileState=BoothFilterProfile.cleanStore(l[BoothFilterProfile.KEY]);activeProfile=BoothFilterProfile.active(profileState);
               if(activeProfile){settings.rules=activeProfile.rules;settings.r6Threshold=activeProfile.r6Threshold;settings.borderlineBehavior=activeProfile.borderlineBehavior;}
               credentialError=false;
@@ -206,6 +208,7 @@
 
   var PREFERENCE_CHOICES = [["show", "あり", "あり"], ["hidden", "なし", "なし"]];
   function vote(item, choice) {
+    if(!settings.enabled||!showPreferenceVotes)return;
     var selected=preferenceVotes[item.data.id];
     if(selected&&selected.choice===choice)sendManual({action:"clearVote",id:item.data.id});
     else sendManual({ action: "vote", choice: choice, item: item.data });
@@ -246,6 +249,20 @@
     updateVoteButtons(item);
   }
   function removeVotes(item) { if (item.voteWrap) { item.voteWrap.remove(); item.voteWrap = null; } }
+  function syncCollapsedVotes(item){
+    if(!item.collapsedRow)return;
+    var row=item.collapsedRow.querySelector(".mirusig-list-preference");
+    if(settings.enabled&&showPreferenceVotes){if(!row)item.collapsedRow.appendChild(makeVoteRow(item));updateVoteButtons(item);}
+    else if(row)row.remove();
+  }
+  function refreshVoteVisibility(){
+    seen.forEach(function(item){
+      if(settings.enabled&&showPreferenceVotes&&!item.el.classList.contains("mirusig-list-hidden"))showVotes(item);
+      else removeVotes(item);
+      syncCollapsedVotes(item);
+    });
+    renderPanel();
+  }
   function digitless(title) {
     return (title || "").replace(/\d+/g, "#");
   }
@@ -349,7 +366,6 @@
         restoreItem(item.data.id);
       });
       row.appendChild(btn);
-      row.appendChild(makeVoteRow(item));
       item.el.insertBefore(row, item.el.firstChild);
       item.collapsedRow = row;
     }
@@ -357,7 +373,7 @@
     labelEl.textContent =
       "非表示： " + (item.reasons[0] || "一覧整理の判定") + " — 「" + item.data.title + "」";
     labelEl.title = (item.reasons || []).join("\n");
-    updateVoteButtons(item);
+    syncCollapsedVotes(item);
   }
 
   function removeCollapsedRow(item) {
@@ -369,6 +385,7 @@
   }
 
   function hideCard(item) {
+    removeVotes(item);
     if (settings.hideStyle === "remove" || settings.hideStyle === "bottom") {
       item.el.style.display = "none";
       removeCollapsedRow(item);
@@ -393,8 +410,8 @@
     // filter is on (OFF = natural page, no buttons — v0.3.0). A collapsed
     // card hides its children by CSS, so no separate removal is needed
     // for hidden cards; restoring one re-attaches the buttons here.
-    if (settings.enabled) { attachHideButtons(item); showVotes(item); }
-    else { removeHideButtons(item); removeVotes(item); }
+    if (settings.enabled) attachHideButtons(item); else removeHideButtons(item);
+    if(settings.enabled&&showPreferenceVotes)showVotes(item); else removeVotes(item);
   }
 
   // v0.3.0: the per-card "隠す" / "このショップを隠す" buttons. They are
@@ -826,7 +843,7 @@
     }
     if(archive.previousElementSibling!==list)list.insertAdjacentElement("afterend",archive);
     archive.hidden=false;
-    var sig=JSON.stringify(items.map(function(item){return [item.data.id,item.data.title,item.data.shop,item.reasons,(preferenceVotes[item.data.id]||{}).choice,archiveThumbnailURL(item)];}));
+    var sig=JSON.stringify([showPreferenceVotes,items.map(function(item){return [item.data.id,item.data.title,item.data.shop,item.reasons,(preferenceVotes[item.data.id]||{}).choice,archiveThumbnailURL(item)];})]);
     if(!created&&sig===archiveSignature)return;
     archiveSignature=sig;
     archive.querySelector("summary").textContent="非表示の商品（"+items.length+"件）";
@@ -836,8 +853,9 @@
       var name=document.createElement("a");name.href="https://booth.pm/ja/items/"+encodeURIComponent(item.data.id);name.target="_blank";name.rel="noopener";name.textContent=item.data.title;
       var why=document.createElement("p");why.className="mirusig-list-archive-reason";why.textContent=(item.reasons||[]).join(" / ");
       var b=document.createElement("button");b.type="button";b.className="mirusig-list-btn";b.setAttribute("data-act","unhide");b.setAttribute("data-id",item.data.id);b.textContent="戻す";
-      var votes=makeVoteRow(item);votes.querySelectorAll("[data-choice]").forEach(function(btn){btn.setAttribute("aria-pressed",String((preferenceVotes[item.data.id]||{}).choice===btn.getAttribute("data-choice")));});
-      var actions=document.createElement("div");actions.className="mirusig-mini-actions";actions.append(b,votes);desc.append(name,why,actions);row.append(desc);frag.appendChild(row);
+      var actions=document.createElement("div");actions.className="mirusig-mini-actions";actions.append(b);
+      if(showPreferenceVotes){var votes=makeVoteRow(item);votes.querySelectorAll("[data-choice]").forEach(function(btn){btn.setAttribute("aria-pressed",String((preferenceVotes[item.data.id]||{}).choice===btn.getAttribute("data-choice")));});actions.append(votes);}
+      desc.append(name,why,actions);row.append(desc);frag.appendChild(row);
     });
     rows.replaceChildren(frag);bindPanel(rows);renderMiniThumbs(archive,archive.open);
   }
@@ -875,7 +893,7 @@
     var signature = JSON.stringify([
       settings.hideStyle,settings.r6Threshold,settings.borderlineBehavior,profileState.active,profileState.profiles.map(p=>p.name),c.total, c.hidden, c.borderline, c.failed, c.completed, modelPending.size, rejudgeWaiting, backendLabel(),
       settings.mode, settings.backend, modelConfigured, credentialError, modelAuthorizationFailed, message,
-      panelListOpen, settings.panelVerbosity, userShown.size,
+      panelListOpen, settings.panelVerbosity, showPreferenceVotes, userShown.size,
       Object.keys(blockedShopKeys).sort().join(","), Object.keys(blockedShops).length, manualHidden.size,
       Object.values(preferenceVotes).filter(function(v){return v&&(v.choice==="show"||v.choice==="hidden");}).length,
       hiddenItems.map(function (item) {
@@ -901,9 +919,9 @@
               reason +
               '<button class="mirusig-list-btn" data-act="unhide" data-id="' + item.data.id + '">戻す</button>' +
               (item.data.shopKey ? ' <button class="mirusig-list-btn" data-act="blockShop" data-id="' + escAttr(item.data.id) + '">このショップを隠す</button>' : '') +
-              '<div class="mirusig-list-preference" role="group" aria-label="この商品への好み">' + PREFERENCE_CHOICES.map(function (pair) {
+              (showPreferenceVotes ? '<div class="mirusig-list-preference" role="group" aria-label="この商品への好み">' + PREFERENCE_CHOICES.map(function (pair) {
                 return '<button class="mirusig-list-vote" data-act="vote" data-id="' + escAttr(item.data.id) + '" data-choice="' + pair[0] + '" aria-label="' + escAttr(pair[2]) + '" title="' + escAttr(pair[2]+"（再クリックで取り消し）") + '" aria-pressed="' + String((preferenceVotes[item.data.id] || {}).choice === pair[0]) + '">' + pair[1] + '</button>';
-              }).join("") + '</div>' +
+              }).join("") + '</div>' : "") +
               "</div></div>"
             );
           })
@@ -931,8 +949,8 @@
         : "") +
       "</div>" +
       '<label class="mirusig-list-profile-label">閲覧目的： <select id="mirusig-list-profile-select" aria-label="フィルタープロファイル"></select></label>' + strengthControls() +
-      '<div class="mirusig-list-sub">好みの投票 ' + Object.values(preferenceVotes).filter(function(v){return v&&(v.choice==="show"||v.choice==="hidden");}).length + '件 ' +
-      '<button type="button" class="mirusig-list-btn" data-act="openVoteData">投票の保存・管理</button></div>' +
+      (showPreferenceVotes ? '<div class="mirusig-list-sub">好みの投票 ' + Object.values(preferenceVotes).filter(function(v){return v&&(v.choice==="show"||v.choice==="hidden");}).length + '件 ' +
+      '<button type="button" class="mirusig-list-btn" data-act="openVoteData">投票の保存・管理</button></div>' : "") +
       (c.hidden
         ? '<button class="mirusig-list-btn" data-act="list">' +
           (settings.hideStyle==="bottom"?"非表示一覧へ（"+c.hidden+"件）":panelListOpen ? "非表示を閉じる" : "非表示を見る（" + c.hidden + "件）") +
@@ -1139,6 +1157,7 @@
         var revision=changes.verdictCacheRevision.newValue;
         if(!revision||revision.reason!=="config"){if(!revision||!ownClearRevisions.has(revision.id)){resetModels();processPage(false,true);}}
       }
+      if(area==="local"&&changes.showPreferenceVotes){showPreferenceVotes=changes.showPreferenceVotes.newValue===true;refreshVoteVisibility();}
       refreshManualState(changes, area);
     });
     processPage(true);
